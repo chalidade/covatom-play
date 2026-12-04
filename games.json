@@ -10,5 +10,17 @@
     "dist": "dist",
     "cover": "covers/blockblast.png",
     "isNew": true
+  },
+  {
+    "slug": "negeri-wkwk",
+    "title": "Negeri Wkwk",
+    "tagline": "A satirical monopoly: citizens team up against the Regime. Solo or with friends.",
+    "genre": "Board",
+    "repo": "chalidade/negeri-wkwk",
+    "ref": "main",
+    "build": "cd web3d && npm ci && npm run build",
+    "dist": "web3d/dist",
+    "cover": "covers/negeri-wkwk.png",
+    "isNew": true
   }
 ]
