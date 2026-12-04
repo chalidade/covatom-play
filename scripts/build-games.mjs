@@ -11,7 +11,7 @@
  *   node scripts/build-games.mjs blockblast # one game
  */
 import { execSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -47,5 +47,19 @@ for (const g of games) {
   const target = join(dist, g.slug);
   rmSync(target, { recursive: true, force: true });
   cpSync(out, target, { recursive: true });
+
+  // Old URLs keep working: /<alias>/ redirects to /<slug>/ (keeps any query string).
+  for (const alias of g.aliases ?? []) {
+    if (!SLUG.test(alias)) throw new Error(`Invalid alias "${alias}" for ${g.slug}`);
+    const dir = join(dist, alias);
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, 'index.html'),
+      `<!doctype html><meta charset="utf-8"><title>Moved</title><link rel="canonical" href="/${g.slug}/">` +
+        `<meta http-equiv="refresh" content="0; url=/${g.slug}/"><script>location.replace('/${g.slug}/' + location.search + location.hash)</script>` +
+        `<a href="/${g.slug}/">Continue</a>`,
+    );
+  }
   console.log(`✓ ${g.slug} ready`);
 }

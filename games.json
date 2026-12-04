@@ -1,15 +1,18 @@
 [
   {
-    "slug": "blockblast",
-    "title": "Neon Block Blast",
+    "slug": "neon-blocks",
+    "title": "Neon Blocks",
     "tagline": "Fit the blocks, clear lines and chain combos on an 8×8 board.",
     "genre": "Puzzle",
     "repo": "chalidade/blockblast",
     "ref": "main",
     "build": "npm ci && npm run build:web",
     "dist": "dist",
-    "cover": "covers/blockblast.png",
-    "isNew": true
+    "cover": "covers/neon-blocks.png",
+    "isNew": true,
+    "aliases": [
+      "blockblast"
+    ]
   },
   {
     "slug": "negeri-wkwk",

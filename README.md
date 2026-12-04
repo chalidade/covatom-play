@@ -5,7 +5,7 @@ own repository and is built into a sub-folder:
 
 | Game | Source | URL |
 |---|---|---|
-| Neon Block Blast | [chalidade/blockblast](https://github.com/chalidade/blockblast) | https://play.covatom.com/blockblast/ |
+| Neon Blocks | [chalidade/blockblast](https://github.com/chalidade/blockblast) | https://play.covatom.com/neon-blocks/ |
 | Negeri Wkwk | [chalidade/negeri-wkwk](https://github.com/chalidade/negeri-wkwk) | https://play.covatom.com/negeri-wkwk/ |
 
 ## How it works

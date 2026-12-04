@@ -93,7 +93,7 @@ const html = `<!doctype html>
 
   <footer class="foot wrap">
     <span>© ${new Date().getFullYear()} Covatom</span>
-    <a href="https://covatom.com">covatom.com</a>
+    <nav class="foot-links"><a href="./terms/">Terms</a><a href="./refunds/">Refunds</a><a href="./privacy/">Privacy</a></nav>
   </footer>
 </body>
 </html>
@@ -113,8 +113,8 @@ writeFileSync(join(dist, '404.html'), notFound);
 writeFileSync(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
 writeFileSync(
   join(dist, 'sitemap.xml'),
-  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${SITE}/</loc></url>\n${games
-    .map((g) => `  <url><loc>${SITE}/${g.slug}/</loc></url>`)
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${SITE}/</loc></url>\n${[...games.map((g) => g.slug), 'terms', 'privacy', 'refunds']
+    .map((slug) => `  <url><loc>${SITE}/${slug}/</loc></url>`)
     .join('\n')}\n</urlset>\n`,
 );
 console.log(`Portal built with ${games.length} game(s) → dist/`);
