@@ -1,0 +1,14 @@
+{
+  "name": "covatom-play",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Covatom Play — play.covatom.com game portal",
+  "scripts": {
+    "build:portal": "node scripts/build-portal.mjs",
+    "build:games": "node scripts/build-games.mjs",
+    "build": "npm run build:portal && npm run build:games",
+    "preview": "npx --yes serve dist -l 4200"
+  },
+  "engines": { "node": ">=22" }
+}
