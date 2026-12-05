@@ -1,0 +1,30 @@
+# covatom-pay: web purchases for every play.covatom.com game (Gumroad + BorderPay).
+# Games and prices: the "pay" block of each game in ../games.json.
+# Secrets (`npx wrangler secret put NAME`, never here): SIGNING_KEY, BORDERPAY_API_KEY, BORDERPAY_WEBHOOK_TOKEN.
+name = "covatom-pay"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+account_id = "e4845ae23af74b101d574db4092f093d"
+
+[[rules]]
+type = "Text"
+globs = ["**/*.client.js"]
+fallthrough = false
+
+[[kv_namespaces]]
+binding = "LICENSES"
+id = "08d02d3cea084237a8f3bf517857ed17"
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }
+
+[vars]
+SITE = "https://play.covatom.com"
+ALLOWED_ORIGINS = "https://chalidade.github.io,http://localhost:5173,http://localhost:4200"
+# Public half of SIGNING_KEY (printed by `npm run keys`). Public on purpose; built into /sdk.js.
+LICENSE_PUBKEY = "TGbC-eEBrylsZbrZ1gK45FoxKtpymkc-BuMcWpPu69c.xe756J9pE80lCUSQRtxUcVeXmUjo0NUq0MfWY8YamrE"
+GUMROAD_ALLOW_TEST = "false"

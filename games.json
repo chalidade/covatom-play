@@ -12,7 +12,19 @@
     "isNew": true,
     "aliases": [
       "blockblast"
-    ]
+    ],
+    "pay": {
+      "product": "Supporter Pack",
+      "priceIdr": 79000,
+      "priceUsd": "$4.99",
+      "gumroadProductId": "sfK8S8ZdH-F851HNY_OkDQ==",
+      "gumroadUrl": "https://chalidade.gumroad.com/l/neonblocks",
+      "perks": [
+        "No ads on the web",
+        "Boosters and revive without videos",
+        "Obsidian Gold theme + 10 tokens"
+      ]
+    }
   },
   {
     "slug": "negeri-wkwk",

@@ -1,0 +1,29 @@
+# Deploys the covatom-pay Worker (pay/) when it or games.json changes. Needs the repo secret
+# CLOUDFLARE_API_TOKEN ("Edit Cloudflare Workers" template); without it only the tests run.
+name: Deploy pay
+on:
+  push:
+    branches: [main]
+    paths: ['pay/**', 'games.json']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    defaults:
+      run:
+        working-directory: pay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+      - name: Deploy
+        if: ${{ env.CF_TOKEN != '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler deploy

@@ -1,0 +1,73 @@
+# Covatom Pay
+
+One purchase system for every game on play.covatom.com. Each game sells a single web pack:
+- **Card / PayPal** (international) through Gumroad. The buyer gets a license key by email.
+- **QRIS / VA / e-wallet** (Indonesia) through BorderPay. The pack unlocks right after paying, and the buyer gets a `CV-` code for other devices.
+
+The server is a Cloudflare Worker at `https://covatom-pay.chalidade.workers.dev`. Prices and products for all games are set in **`../games.json`**.
+
+Web only. Never put this in the Android or iOS app builds: Apple and Google require their own billing there.
+
+## Adding a game (3 steps)
+
+**1. Gumroad.** Create a product and add a "License key" block in its Content tab. Copy two things: the product ID shown in that block, and the product URL.
+
+**2. `games.json`.** Add a `pay` block to the game:
+
+```json
+"pay": {
+  "product": "Supporter Pack",
+  "priceIdr": 49000,
+  "priceUsd": "$2.99",
+  "gumroadProductId": "xxxxxxxx==",
+  "gumroadUrl": "https://chalidade.gumroad.com/l/my-game",
+  "perks": ["No ads", "All skins"]
+}
+```
+
+Push. CI deploys the server, or run `npm run deploy` in `pay/`. Without the Gumroad fields the game sells only through QRIS.
+
+**3. In the game** (any framework, or plain HTML):
+
+```js
+const { CovatomPay } = await import('https://covatom-pay.chalidade.workers.dev/sdk.js');
+const pay = await CovatomPay.init({ game: 'my-game' });   // the slug in games.json
+
+if (pay.supporter) removeAds();                            // already bought on this browser
+pay.onChange((p, reason) => { if (p.supporter) removeAds(); });
+
+shopButton.onclick = () => pay.openShop();                 // ready-made shop sheet
+```
+
+`openShop()` covers both payment methods and license keys. If the game has its own shop UI, call these instead:
+
+| Call | What it does |
+| --- | --- |
+| `pay.config` | `{ product, perks, priceUsd, priceIdr, card, qris }` |
+| `pay.buyCard()` | Opens Gumroad in a new tab. |
+| `await pay.buyQris()` | Goes to BorderPay and comes back to `play.covatom.com/<slug>/`. `init()` then finishes the payment by itself and fires `onChange(…, 'purchase')`. |
+| `await pay.redeem(key)` | Activates a Gumroad key or a `CV-` code. Returns `{ ok }` or `{ ok: false, message }`. |
+| `pay.supporter`, `pay.code` | Whether this browser owns the pack, and its code to use on other devices. |
+
+The purchase is saved in the browser and checked against a signed token, so it still works offline.
+
+## Server setup (already done, kept for reference)
+
+1. `npx wrangler login`, then `npm install` in `pay/`.
+2. Signing key:
+   - `npm run keys`, then `npx wrangler secret put SIGNING_KEY < signing-key.private.json`.
+   - Put the printed public value in `wrangler.toml` as `LICENSE_PUBKEY`.
+   - Keep the private file somewhere safe, then delete it.
+3. BorderPay:
+   - `npx wrangler secret put BORDERPAY_API_KEY` (`bp_test_…`, later `bp_live_…`).
+   - `npx wrangler secret put BORDERPAY_WEBHOOK_TOKEN`.
+   - Webhook URL: `https://covatom-pay.chalidade.workers.dev/v1/borderpay/webhook`.
+4. Deploy: `npm run deploy`. The `Deploy pay` workflow also deploys on every push to `pay/` or `games.json` once the repo secret `CLOUDFLARE_API_TOKEN` is set.
+
+Each game's return URL is `play.covatom.com/<slug>/`. Other origins allowed to call the server are listed in `ALLOWED_ORIGINS` in `wrangler.toml`.
+
+## Support
+
+- Revoke a code: edit the KV entry `lic:CV-…` (`npx wrangler kv key get --binding LICENSES --remote "lic:CV-…"`) and set `"revoked": true`.
+- Change device limits: set `maxDevices` per game in `games.json` (default 5).
+- Gumroad refunds stop working by themselves the next time the key is activated.

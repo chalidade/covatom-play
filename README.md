@@ -67,3 +67,7 @@ npm run build        # portal + all games → dist/
 npm run build:portal # home page only (fast)
 npm run preview      # serve dist/ at http://localhost:4200
 ```
+
+## Web purchases (Covatom Pay)
+
+Every game can sell a web pack (Gumroad card/PayPal + BorderPay QRIS) with one import. See [pay/README.md](pay/README.md).
