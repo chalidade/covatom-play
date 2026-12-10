@@ -43,7 +43,7 @@ const jsonLd = {
 };
 
 // AdSense publisher ID (public). Auto ads on the portal home page only; games use H5 Games Ads once approved.
-const ADSENSE_CLIENT = 'ca-pub-6903782194778774';
+const ADSENSE_CLIENT = 'ca-pub-1404269168282613';
 
 const html = `<!doctype html>
 <html lang="en">
