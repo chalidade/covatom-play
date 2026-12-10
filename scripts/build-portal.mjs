@@ -42,6 +42,9 @@ const jsonLd = {
   })),
 };
 
+// AdSense publisher ID (public). Auto ads on the portal home page only; games use H5 Games Ads once approved.
+const ADSENSE_CLIENT = 'ca-pub-6903782194778774';
+
 const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -62,6 +65,8 @@ const html = `<!doctype html>
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="./styles.css">
   <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+  <meta name="google-adsense-account" content="${ADSENSE_CLIENT}">
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}" crossorigin="anonymous"></script>
 </head>
 <body>
   <header class="top">
