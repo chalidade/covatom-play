@@ -171,3 +171,33 @@ export function gumroadOutcome(r: GumroadVerify, productId: string, maxUses: num
   if (typeof r.uses === 'number' && r.uses > maxUses) return 'too_many_devices';
   return 'ok';
 }
+
+// ---------------------------------------------------------------- donations
+
+/** The amount a donor picked, as whole rupiah within the site's bounds; else null. */
+export function donationAmount(raw: unknown, min: number, max: number): number | null {
+  const n = typeof raw === 'string' && /^\d{1,9}$/.test(raw) ? Number(raw) : raw;
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < min || n > max) return null;
+  return n;
+}
+
+/**
+ * Where BorderPay sends the donor back: a path on the donation site itself (never another origin),
+ * with `bp=<reference>` added so the page can confirm the payment. Null for anything that is not a
+ * plain absolute path on that site.
+ */
+export function donationReturnUrl(site: string, path: unknown, reference: string): string | null {
+  const p = typeof path === 'string' && path ? path : '/';
+  if (p.length > 300 || !p.startsWith('/') || p.startsWith('//') || p.includes('\\')) return null;
+  let url: URL;
+  try {
+    url = new URL(p, site);
+  } catch {
+    return null;
+  }
+  if (url.origin !== new URL(site).origin) return null;
+  url.hash = '';
+  url.searchParams.delete('bp');
+  url.searchParams.set('bp', reference);
+  return url.toString();
+}

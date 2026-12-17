@@ -1,0 +1,9 @@
+[
+  {
+    "slug": "toowl",
+    "title": "toowl",
+    "site": "https://lab.covatom.com",
+    "minIdr": 5000,
+    "maxIdr": 2000000
+  }
+]

@@ -51,6 +51,15 @@ shopButton.onclick = () => pay.openShop();                 // ready-made shop sh
 
 The purchase is saved in the browser and checked against a signed token, so it still works offline.
 
+## Donations (other sites)
+
+Sites listed in **`pay/donations.json`** (today: toowl on `lab.covatom.com`) can take a donation of any amount within `minIdr`–`maxIdr` through BorderPay. Nothing is unlocked and no code or token is issued.
+
+- `POST /v1/donate/create {site: 'toowl', amount: 25000, path: '/id/compress-pdf/'}` → `{reference, payUrl}`. BorderPay sends the donor back to `path` on that site with `?bp=<reference>`; a path on any other origin is refused.
+- `GET /v1/borderpay/status?ref=` → `{status, donation: true}`.
+
+A listed site's origin is allowed by CORS automatically. Call the API with `fetch`; there is no SDK for donations.
+
 ## Server setup (already done, kept for reference)
 
 1. `npx wrangler login`, then `npm install` in `pay/`.

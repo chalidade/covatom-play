@@ -110,3 +110,27 @@ describe('old NB- codes', () => {
     expect(normaliseCode('nb-ab12-cd34-ef56')).toBe('NB-AB12-CD34-EF56');
   });
 });
+
+describe('donations', () => {
+  it('accepts whole rupiah within the bounds only', async () => {
+    const { donationAmount } = await import('../src/core');
+    expect(donationAmount(25000, 5000, 2000000)).toBe(25000);
+    expect(donationAmount('10000', 5000, 2000000)).toBe(10000);
+    expect(donationAmount(4999, 5000, 2000000)).toBeNull();
+    expect(donationAmount(2000001, 5000, 2000000)).toBeNull();
+    expect(donationAmount(10000.5, 5000, 2000000)).toBeNull();
+    expect(donationAmount('1e5', 5000, 2000000)).toBeNull();
+    expect(donationAmount(undefined, 5000, 2000000)).toBeNull();
+  });
+
+  it('keeps the return URL on the donation site', async () => {
+    const { donationReturnUrl } = await import('../src/core');
+    const site = 'https://lab.covatom.com';
+    expect(donationReturnUrl(site, '/id/compress-pdf/', 'r1')).toBe('https://lab.covatom.com/id/compress-pdf/?bp=r1');
+    expect(donationReturnUrl(site, '/x/?q=a&bp=old#top', 'r2')).toBe('https://lab.covatom.com/x/?q=a&bp=r2');
+    expect(donationReturnUrl(site, undefined, 'r3')).toBe('https://lab.covatom.com/?bp=r3');
+    expect(donationReturnUrl(site, '//evil.com/', 'r')).toBeNull();
+    expect(donationReturnUrl(site, 'https://evil.com/', 'r')).toBeNull();
+    expect(donationReturnUrl(site, '/\\evil.com', 'r')).toBeNull();
+  });
+});
