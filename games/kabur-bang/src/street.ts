@@ -76,7 +76,7 @@ export class Street {
     // parked motorbikes
     let z = z0 - 1.6; const hole = z0 - plan.length * (0.3 + r() * 0.3); while (z > z1 + 0.8) { if (Math.abs(z - hole) > 0.9 && r() > 0.12) { const o = new THREE.Object3D(); o.position.set(PARK_X + (r() - 0.5) * 0.18, 0, z); o.rotation.set(0, -Math.PI / 2 + (r() - 0.5) * 0.16, 0); o.rotation.z = 0.06; o.updateMatrix(); lot.parked.push({ type: Math.floor(r() * 3), m: o.matrix.clone(), color: new THREE.Color(PAINT[Math.floor(r() * PAINT.length)]) }); } z -= 0.92; }
     // right-hand side: trees, lamp posts, wires, bin
-    for (let k = z0 - 2; k > z1 - GAP; k -= 11) { this.tree(g, 2.06, k, 7.2 + r() * 0.9, 0, r() < 0.5); }
+    for (let k = z0 - (plan.n === 1 ? 7 : 2); k > z1 - GAP; k -= 11) { this.tree(g, 2.06, k, 7.2 + r() * 0.9, 0, r() < 0.5); }
     this.put(S, 'lampu', 2.42, z0 - 7.5, -Math.PI / 2); this.put(S, 'tiang', 2.5, z1 - 1.5); this.put(S, 'sampah', 1.95, z0 - 4.6, -1.4); this.wires(g, z1 - 1.5, last ? last.z1 - 1.5 : 14);
     // exit
     const line = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.012, 0.32), A.mat('yellow')); line.position.set(0.05, 0.004, z1); line.receiveShadow = true; g.add(line); for (const x of [-1.72, 1.86]) this.put(S, 'cone', x, z1 + 0.1);
