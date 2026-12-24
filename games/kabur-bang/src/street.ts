@@ -28,7 +28,7 @@ export class Street {
       vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: 'uniform sampler2D a,b; uniform float k,ua,ub; uniform vec3 fa; varying vec3 d; vec3 g(sampler2D t,vec3 n,float o){ vec2 uv=vec2(atan(n.x,-n.z)/6.2831853+.5+o,asin(clamp(n.y,-1.,1.))/3.1415927+.5); vec3 c=textureLod(t,uv,0.).rgb; return c; } void main(){ vec3 n=normalize(d); vec3 c=mix(g(a,n,ua),g(b,n,ub),k); c=mix(fa,c,smoothstep(-.005,.13,n.y)); gl_FragColor=vec4(c,1.); #include <colorspace_fragment>\n}'.replace('#include', '\n#include') }));
     this.sky.frustumCulled = false; this.sky.renderOrder = -10; scene.add(this.sky);
-    this.plane('pave', -9, 2.2, 0); this.plane('road', 2.75, 10.2, -0.10); this.plane('pave', 10.6, 14, 0); this.buildCurb(2.2); this.buildCurb(10.2);
+    this.plane('pave', -9, 2.4, 0); this.plane('road', 2.45, 10.45, -0.10); this.plane('pave', 10.5, 14.2, 0); this.buildCurb(2.2); this.buildCurb(10.2);
     const dash = new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 0.012, 2.2), new THREE.MeshStandardMaterial({ color: '#d9d7cf', roughness: 0.8 }), 40), mm = new THREE.Matrix4(); for (let i = 0; i < 40; i++) dash.setMatrixAt(i, mm.makeTranslation(6.45, -0.095, 20 - i * 5)); dash.receiveShadow = true; dash.frustumCulled = false; this.track(dash, 5);
     const wall = new THREE.Mesh(this.metric(new THREE.PlaneGeometry(200, 5), 200, 5), A.mat('t_worn')); wall.rotation.y = Math.PI / 2; wall.position.set(-9, 2.5, -70); this.track(wall, 2.4);
     for (let i = 0; i < 2; i++) { const map = A.trees[i]!; this.treeMats.push(new THREE.MeshBasicMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide })); const sh = new THREE.MeshBasicMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide, colorWrite: false, depthWrite: false }); this.treeShadow.push(sh); }
@@ -68,7 +68,7 @@ export class Street {
   addLot(plan: LotPlan): Lot {
     const last = this.lots[this.lots.length - 1], z0 = last ? last.z1 - GAP : 0, z1 = z0 - plan.length, g = new THREE.Group(), A = this.assets, r: Rng = this.rng; const lot: Lot = { plan, z0, z1, group: g, coins: [], parked: [], boards: [], hazardZ: z0 - plan.length * (0.45 + r() * 0.15) };
     // facade: fill with narrow shops up to the main one, then up to the end of the gap
-    const S: Item[] = [], w = WIDTH[plan.place], mid = z0 - Math.max(w / 2 + 2, plan.length * 0.55), fill = (to: number) => { while (this.cursor - 4.85 > to) { const c = this.cursor - 2.42; if (r() < 0.16) { this.put(S, 'tembok', FRONT, c, Math.PI / 2); this.tree(g, FRONT - 1.9, c, 8, 1, r() < 0.5); } else this.put(S, 'ruko' + Math.floor(r() * 5), FRONT, c, Math.PI / 2); this.cursor -= 4.85; } };
+    const S: Item[] = [], w = WIDTH[plan.place], mid = z0 - Math.max(w / 2 + 2, plan.length * 0.55), fill = (to: number) => { while (this.cursor - 4.85 > to) { const c = this.cursor - 2.42; if (r() < 0.16) { this.put(S, 'tembok', FRONT, c, Math.PI / 2); if (plan.n % 2) this.tree(g, FRONT - 1.9, c, 8, 1, r() < 0.5); } else this.put(S, 'ruko' + Math.floor(r() * 5), FRONT, c, Math.PI / 2); this.cursor -= 4.85; } };
     fill(mid + w / 2); const m = Math.min(this.cursor - w / 2, mid); this.put(S, plan.place, FRONT, m, Math.PI / 2); this.cursor = m - w / 2; fill(z1 - GAP - 6);
     if (plan.place === 'kafe') for (const d of [-2.6, 2.6]) this.put(S, 'meja', FRONT + 1.0, m + d, 1.2);
     if (plan.place === 'warung') for (const d of [-1.7, 0.4, 1.9]) this.put(S, 'kursi', FRONT + 0.85 + r() * 0.2, m + d, 1.2 + r() * 2.4);
@@ -76,7 +76,7 @@ export class Street {
     // parked motorbikes
     let z = z0 - 1.6; const hole = z0 - plan.length * (0.3 + r() * 0.3); while (z > z1 + 0.8) { if (Math.abs(z - hole) > 0.9 && r() > 0.12) { const o = new THREE.Object3D(); o.position.set(PARK_X + (r() - 0.5) * 0.18, 0, z); o.rotation.set(0, -Math.PI / 2 + (r() - 0.5) * 0.16, 0); o.rotation.z = 0.06; o.updateMatrix(); lot.parked.push({ type: Math.floor(r() * 3), m: o.matrix.clone(), color: new THREE.Color(PAINT[Math.floor(r() * PAINT.length)]) }); } z -= 0.92; }
     // right-hand side: trees, lamp posts, wires, bin
-    for (let k = z0 - 2; k > z1 - GAP; k -= 11) { this.tree(g, 3.0 + r() * 0.3, k, 6.8 + r() * 1.0, 0, r() < 0.5); }
+    for (let k = z0 - 2; k > z1 - GAP; k -= 11) { this.tree(g, 2.06, k, 7.2 + r() * 0.9, 0, r() < 0.5); }
     this.put(S, 'lampu', 2.42, z0 - 7.5, -Math.PI / 2); this.put(S, 'tiang', 2.5, z1 - 1.5); this.put(S, 'sampah', 1.95, z0 - 4.6, -1.4); this.wires(g, z1 - 1.5, last ? last.z1 - 1.5 : 14);
     // exit
     const line = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.012, 0.32), A.mat('yellow')); line.position.set(0.05, 0.004, z1); line.receiveShadow = true; g.add(line); for (const x of [-1.72, 1.86]) this.put(S, 'cone', x, z1 + 0.1);

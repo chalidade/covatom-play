@@ -18,4 +18,5 @@ export const setLang = (l: Lang) => { lang = l; document.documentElement.lang = 
 export const getLang = () => lang;
 export const t = (k: Key, v: Record<string, string | number> = {}) => T[k][lang === 'id' ? 0 : 1].replace(/\{(\w)\}/g, (_, n: string) => String(v[n] ?? ''));
 export const line = () => LINES[Math.floor(Math.random() * LINES.length)]![lang === 'id' ? 0 : 1]!;
-export const guessLang = (): Lang => (/^(id|ms|jv|su)/i.test(navigator.language || 'id') ? 'id' : 'en');
+/** Indonesian for Indonesian browsers, and for anyone whose clock is in Indonesia even if the phone is set to English. */
+export const guessLang = (): Lang => (/^(id|ms|jv|su)/i.test(navigator.language || 'id') || /^Asia\/(Jakarta|Pontianak|Makassar|Jayapura)$/.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? 'id' : 'en');
