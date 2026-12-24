@@ -1,8 +1,8 @@
 node_modules
-dist
-build-models
-android
-ios
+/dist
+/build-models
+/android
+/ios
 .env.production
 dev/hdr.hdr
 dev/bc.ttf
