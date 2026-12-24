@@ -77,6 +77,6 @@ Each game's return URL is `play.covatom.com/<slug>/`. Other origins allowed to c
 
 ## Support
 
-- Revoke a code: edit the KV entry `lic:CV-…` (`npx wrangler kv key get --binding LICENSES --remote "lic:CV-…"`) and set `"revoked": true`.
-- Change device limits: set `maxDevices` per game in `games.json` (default 5).
+- Revoke a code: edit the KV entry `lic:CV-…` (`npx wrangler kv key get --binding LICENSES --remote "lic:CV-…"`) and set `"revoked": true`. Browsers that already activated it keep the pack: they check their token offline.
+- Change device limits: set `maxDevices` per game in `games.json` (default 5). Coming back from a QRIS payment counts as one device.
 - Gumroad refunds stop working by themselves the next time the key is activated.
