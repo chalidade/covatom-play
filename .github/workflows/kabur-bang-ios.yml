@@ -1,0 +1,60 @@
+name: Kabur Bang (iOS)
+
+# "check" compiles the app for the iPhone simulator, with no Apple account needed.
+# "upload" signs it and sends it to TestFlight; it needs the APPSTORE_* secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      job: { description: What to do, type: choice, default: check, options: [check, upload] }
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: games/kabur-bang
+    env:
+      KABUR_ADMOB_IOS_APP_ID: ${{ vars.KABUR_ADMOB_IOS_APP_ID }}
+      KABUR_ADMOB_IOS_INTERSTITIAL: ${{ vars.KABUR_ADMOB_IOS_INTERSTITIAL }}
+      KABUR_ADMOB_IOS_REWARDED: ${{ vars.KABUR_ADMOB_IOS_REWARDED }}
+      ASC_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+      ASC_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+      TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: latest-stable }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: games/kabur-bang/package-lock.json }
+      - run: npm ci
+      - run: bash scripts/ci/prepare-native.sh ios
+      - name: Add privacy manifest
+        run: |
+          sudo gem install xcodeproj --no-document
+          ruby scripts/ci/add-privacy-manifest.rb
+      - name: Build for the simulator
+        if: ${{ inputs.job != 'upload' }}
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -30
+      - name: Archive and upload to TestFlight
+        if: ${{ inputs.job == 'upload' }}
+        run: |
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY TEAM_ID; do if [ -z "${!v}" ]; then echo "::error::Missing $v"; exit 1; fi; done
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"; printf '%s' "$ASC_KEY" > "$KEY_PATH"; VERSION=$(node -p "require('./package.json').version")
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" "${AUTH[@]}" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="${{ github.run_number }}" MARKETING_VERSION="$VERSION" archive | tail -30
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>teamID</key><string>${TEAM_ID}</string><key>signingStyle</key><string>automatic</string><key>manageAppVersionAndBuildNumber</key><false/></dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
+          rm -f "$KEY_PATH"

@@ -5,6 +5,7 @@ own repository and is built into a sub-folder:
 
 | Game | Source | URL |
 |---|---|---|
+| Kabur Bang! | [games/kabur-bang](games/kabur-bang) (this repo) | https://play.covatom.com/kabur-bang/ |
 | Neon Blocks | [chalidade/blockblast](https://github.com/chalidade/blockblast) | https://play.covatom.com/neon-blocks/ |
 | Negeri Wkwk | [chalidade/negeri-wkwk](https://github.com/chalidade/negeri-wkwk) | https://play.covatom.com/negeri-wkwk/ |
 

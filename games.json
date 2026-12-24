@@ -1,5 +1,17 @@
 [
   {
+    "slug": "kabur-bang",
+    "title": "Kabur Bang!",
+    "tagline": "Escape the parking man. He looks? Freeze. He looks away? Go.",
+    "genre": "Arcade",
+    "repo": "chalidade/covatom-play",
+    "ref": "main",
+    "build": "cd games/kabur-bang && npm ci && npm run build",
+    "dist": "games/kabur-bang/dist",
+    "cover": "covers/kabur-bang.png",
+    "isNew": true
+  },
+  {
     "slug": "neon-blocks",
     "title": "Neon Blocks",
     "tagline": "Fit the blocks, clear lines and chain combos on an 8×8 board.",

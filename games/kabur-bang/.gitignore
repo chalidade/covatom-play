@@ -1,0 +1,14 @@
+node_modules
+dist
+build-models
+android
+ios
+.env.production
+dev/hdr.hdr
+dev/bc.ttf
+__pycache__
+dev/p[1245].*
+dev/p3.py
+dev/v[0-9].py
+dev/view*
+dev/pose*

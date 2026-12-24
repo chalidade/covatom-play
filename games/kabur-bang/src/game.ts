@@ -1,0 +1,106 @@
+/** The run itself: riding, attendants, hazards, camera. Talks to the UI through GameEvents. */
+import * as THREE from 'three';
+import { audio } from './audio';
+import type { Assets, Look } from './assets';
+import { Bike, type BikeId } from './bike';
+import { buzz } from './native';
+import { Person } from './people';
+import { COIN, DRIVE, type LotPlan, type PlaceId, type Rng, Watcher, drive, mulberry, nearMissBonus, planLot } from './rules';
+import { type Lot, Street } from './street';
+export type State = 'home' | 'run' | 'caught' | 'over' | 'pause';
+export interface GameEvents {
+  score(saved: number, add: number): void; lot(plan: LotPlan): void; escaped(plan: LotPlan): void; near(combo: number, bonus: number): void; coin(n: number): void; caught(by: 'look' | 'time'): void; over(shot: HTMLCanvasElement): void; hazard(kind: 'cat' | 'trolley'): void; suspicious(): void; bonus(): void; watch(level: 0 | 1 | 2): void;
+}
+interface Guard { p: Person; w: Watcher; lot: Lot; z: number; x: number; away: number; clip: string; yaw: number; bark: number }
+const LOOKS: Look[] = ['siang', 'sore', 'malam'], CLIPS = ['phone_text', 'phone_talk', 'drink', 'phone_text', 'idle_look_around'];
+const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt)), tmp = new THREE.Vector3(), head = new THREE.Vector3();
+const near = (a: number, b: number) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d; };
+
+export class Game {
+  scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600); street: Street; bike!: Bike; state: State = 'home'; gas = false; z = 0; speed = 0; saved = 0; passed = 0; combo = 0; coins = 0; nears = 0; revived = false; private rng: Rng = mulberry(1); private planned = 0; private prev?: PlaceId; private lot!: Lot; private patience = 0; private warned = false; private guards: Guard[] = []; private pool: Person[] = []; private satgas: Person | null = null; private cat: { o: THREE.Object3D; parts: THREE.Object3D[]; lot: Lot | null; x: number; dir: number; hit: number } | null = null; private cart: THREE.Object3D; private cartLot: Lot | null = null; private hzTold = false; private phones: THREE.Object3D[] = []; private t = 0; private caughtT = 0; private by: Guard | null = null; private armed = 0; private camPos = new THREE.Vector3(1.9, 1.35, -3.1); private camLook = new THREE.Vector3(0, 1, 0); private shake = 0; private level: 0 | 1 | 2 = 0; private shotWanted = false; private coinRun = 0; private wantHorn = 0;
+  constructor(private renderer: THREE.WebGLRenderer, private assets: Assets, private ev: GameEvents) {
+    this.street = new Street(this.scene, assets); const k = assets.make('kucing'), parts: THREE.Object3D[] = []; k.traverse((o) => { if (/^(leg|tail)/.test(o.name)) parts.push(o); }); k.visible = false; k.scale.setScalar(1.15); this.scene.add(k); this.cat = { o: k, parts, lot: null, x: 0, dir: 1, hit: 0 }; this.cart = assets.make('troli'); this.cart.visible = false; this.scene.add(this.cart); this.addPerson('kang1');
+  }
+  addPerson(n: string): void { const p = new Person(this.assets, n); p.root.visible = false; this.scene.add(p.root); const ph = this.assets.make('hp'); this.phones.push(ph); if (n === 'satgas') { this.satgas = p; return; } this.pool.push(p); const h = p.bone('R_Hand'); h.add(ph); ph.position.set(0.085, -0.03, 0.0); ph.rotation.set(0.2, 0, Math.PI / 2); ph.userData.owner = p; }
+  setBike(id: BikeId, rider: string, color: string): void { if (this.bike) this.scene.remove(this.bike.root); this.bike = new Bike(this.assets, id, rider, color, rider === 'udin' ? '#202226' : '#e9e6de'); this.bike.root.rotation.y = Math.PI; this.bike.root.position.z = this.z; this.scene.add(this.bike.root); }
+  private person(i: number): Person { const busy = new Set(this.guards.map((g) => g.p)); const free = this.pool.filter((p) => !busy.has(p)); return free[i % Math.max(1, free.length)] ?? this.pool[0]!; }
+  private extend(): void {
+    while (this.planned < 3 || this.street.lots[this.street.lots.length - 1]!.z1 > this.z - 50) {
+      const plan = planLot(++this.planned, this.rng, this.prev); this.prev = plan.place; const lot = this.street.addLot(plan); this.staff(lot);
+    }
+  }
+  private staff(lot: Lot): void {
+    const n = lot.plan.n; if (lot.plan.bonus) { if (this.satgas) { this.satgas.root.visible = true; this.satgas.root.position.set(1.5, 0, lot.z1 + 7); this.satgas.root.rotation.y = -0.4 + Math.PI; this.satgas.play('talk', 0); } const p = this.person(n); if (this.pool.length > 1) { p.root.visible = true; p.root.position.set(1.45, 0, lot.z1 + 5.7); p.root.rotation.y = 0.1; p.play('idle', 0); p.mood = -0.4; p.look = null; this.guards.push({ p, w: new Watcher(n, this.rng), lot, z: lot.z1 + 5.7, x: 1.45, away: 0.1, clip: 'idle', yaw: 0.1, bark: 0 }); } return; }
+    for (let i = 0; i < Math.min(lot.plan.guards, this.pool.length > 2 ? 2 : 1); i++) {
+      const p = this.person(n + i), z = i ? lot.z0 - lot.plan.length * 0.5 : lot.z1 - 1.3, x = i ? 1.6 : 0.95 + this.rng() * 0.4, away = Math.PI + (this.rng() - 0.5) * 1.5, clip = CLIPS[Math.floor(this.rng() * CLIPS.length)]!; p.root.visible = true; p.root.position.set(x, 0, z); p.root.rotation.y = away; p.play(clip, 0, 1, this.rng() * 2); p.mood = 0; p.talk = 0; p.look = null; this.phone(p, clip); this.guards.push({ p, w: new Watcher(n, this.rng), lot, z, x, away, clip, yaw: away, bark: 0 });
+    }
+  }
+  private phone(p: Person, clip: string): void { for (const h of this.phones) if (h.userData.owner === p) h.visible = clip.startsWith('phone'); }
+  reset(state: State): void {
+    this.street.reset(); for (const g of this.guards) g.p.root.visible = false; if (this.satgas) this.satgas.root.visible = false; this.guards = []; this.rng = mulberry((Math.random() * 2 ** 31) | 0); this.planned = 0; this.prev = undefined; this.z = 0; this.speed = 0; this.saved = 0; this.passed = 0; this.combo = 0; this.coins = 0; this.nears = 0; this.revived = false; this.by = null; this.level = 0; this.coinRun = 0; this.cat!.lot = null; this.cat!.o.visible = false; this.cart.visible = false; this.cartLot = null; this.hzTold = false; this.bike.lookBack = 0; this.bike.rider.mood = 0; this.street.setLook('siang', true); this.extend(); this.enter(this.street.lots[0]!); this.state = state; this.bike.root.position.set(0, 0, 0);
+    if (state === 'home') { const g = this.guards[0]; if (g) { g.p.root.position.set(-0.28, 0, 2.7); g.p.root.rotation.y = g.away = Math.PI - 0.55; g.p.play('phone_text', 0); this.phone(g.p, 'phone'); g.clip = 'phone_text'; } this.camPos.set(1.75, 1.35, -3.0); this.camLook.set(0.12, 1.0, 0); }
+  }
+  private enter(l: Lot): void { this.lot = l; this.patience = l.plan.patience; this.warned = false; this.hzTold = false; const n = l.plan.n; this.street.setLook(LOOKS[Math.floor((n - 1) / 4) % 3]!); if (this.state === 'run') { this.ev.lot(l.plan); if (l.plan.bonus) { this.ev.bonus(); audio.siren(); } } if (l.plan.hazard === 'cat') { this.cat!.lot = l; this.cat!.x = 1.75; this.cat!.dir = -1; this.cat!.hit = 0; this.cat!.o.visible = true; } if (l.plan.hazard === 'trolley') { this.cartLot = l; this.cart.visible = true; } }
+  start(): void { this.reset('run'); audio.startMusic(); this.ev.lot(this.lot.plan); this.ev.score(0, 0); }
+  revive(): void { this.revived = true; this.state = 'run'; this.speed = 0; this.gas = false; this.patience = Math.max(9, this.lot.plan.patience * 0.7); this.warned = false; this.bike.lookBack = 0; this.bike.rider.mood = 0; for (const g of this.guards) { g.w = new Watcher(g.lot.plan.n, this.rng); g.w.t = g.w.dur = 2.4; g.p.root.position.set(g.x, 0, g.z); g.yaw = g.away; g.p.mood = 0; g.p.talk = 0; g.p.look = null; g.p.play(g.clip, 0); this.phone(g.p, g.clip); } this.by = null; this.setLevel(0); audio.startMusic(); audio.hold(0); }
+  private setLevel(l: 0 | 1 | 2): void { if (l === this.level) return; this.level = l; audio.hold(l); this.ev.watch(l); }
+  private catchBy(g: Guard | null, why: 'look' | 'time'): void {
+    this.state = 'caught'; this.caughtT = 0; this.by = g ?? this.guards.find((x) => x.lot === this.lot) ?? null; audio.whistle(); audio.stopMusic(); audio.hold(2); buzz('heavy'); this.shake = 0.5; this.combo = 0; this.speed = 0; this.gas = false; this.shotWanted = true;
+    if (this.by) { const p = this.by.p; p.root.position.set(0.86, 0, this.z - 0.50); this.by.yaw = p.root.rotation.y = -2.05; p.play('talk', 0, 1.15, 0.9); this.phone(p, ''); p.mood = -1; p.talk = 1; p.look = head; } this.bike.lookBack = -0.75; this.bike.rider.mood = -0.6; this.ev.watch(0); this.level = 0; this.ev.caught(why); this.camPos.set(0.1, 1.6, this.z - 4.3); this.camLook.set(0.42, 1.2, this.z - 0.3);
+  }
+  /** Screen position of the head of the attendant who matters now, for the marker. */
+  marker(w: number, h: number): { x: number; y: number; state: 'away' | 'tell' | 'look'; k: number } | null {
+    if (this.state !== 'run' || this.lot.plan.bonus) return null; let best: Guard | null = null; for (const g of this.guards) { if (g.lot !== this.lot || g.z > this.z + 0.5) continue; const rank = (x: Guard) => ({ away: 0, tell: 1, look: 2 })[x.w.state] * 100 - Math.abs(x.z - this.z); if (!best || rank(g) > rank(best)) best = g; } if (!best) return null;
+    tmp.set(best.p.root.position.x, 2.08, best.p.root.position.z).project(this.camera); if (tmp.z > 1) return null; return { x: (tmp.x * 0.5 + 0.5) * w, y: (-tmp.y * 0.5 + 0.5) * h, state: best.w.state, k: best.w.t / best.w.dur };
+  }
+  update(dt: number): void {
+    this.t += dt; if (this.state === 'pause') return; const run = this.state === 'run', gas = run && this.gas, was = this.speed;
+    if (run) {
+      this.speed = drive(this.speed, gas, dt); if (this.lot.plan.bonus && gas) this.speed = Math.min(DRIVE.vmax * 1.35, this.speed + 3 * dt); if (!gas && was > 2.4 && this.speed <= 2.4) audio.brake(was / 5); this.z -= this.speed * dt; const inside = this.z < this.lot.z0 + 0.6; let lvl: 0 | 1 | 2 = 0; this.armed -= dt;
+      for (const g of this.guards) {
+        if (g.lot !== this.lot || this.lot.plan.bonus || !inside || g.z > this.z + 0.6) continue; const c = g.w.step(dt);
+        if (c === 'tell') { this.armed = this.speed > 1.2 ? g.w.dur + DRIVE.grace + 0.12 : 0; audio.tell(); buzz('light'); }
+        if (c === 'look' && this.speed <= DRIVE.caughtSpeed) this.armed = 0;
+        if (g.w.state === 'look' && this.armed > 0 && this.speed <= DRIVE.caughtSpeed) { this.armed = 0; this.combo++; this.nears++; const b = nearMissBonus(this.combo); this.saved += b; audio.near(this.combo); buzz('medium'); this.ev.near(this.combo, b); this.ev.score(this.saved, b); }
+        if (g.w.sees(this.speed)) { this.catchBy(g, 'look'); return; } lvl = Math.max(lvl, g.w.state === 'look' ? 2 : g.w.state === 'tell' ? 1 : 0) as 0 | 1 | 2;
+      }
+      this.setLevel(lvl);
+      if (inside && !this.lot.plan.bonus) { this.patience -= dt; if (this.patience < 4 && !this.warned) { this.warned = true; this.ev.suspicious(); } if (this.patience <= 0) { this.catchBy(null, 'time'); return; } }
+      for (const c of this.lot.coins) if (!c.taken && this.z - 0.5 < c.z) { c.taken = true; c.o.visible = false; this.coins++; this.saved += COIN; audio.coin(this.coinRun++); this.ev.coin(this.coins); this.ev.score(this.saved, COIN); }
+      this.hazards(dt);
+      if (this.z < this.lot.z1 - 0.4) { const pl = this.lot.plan; this.passed++; this.coinRun = 0; if (!pl.bonus) this.saved += pl.fare; audio.win(); buzz('medium'); this.ev.escaped(pl); this.ev.score(this.saved, pl.bonus ? 0 : pl.fare); for (const g of this.guards) if (g.lot === this.lot) { g.p.play('walk', 0.15, 1.4); g.p.mood = -1; g.p.talk = 1; g.bark = 1.6; this.phone(g.p, ''); g.yaw = near(g.yaw, Math.PI); } const i = this.street.lots.indexOf(this.lot); this.enter(this.street.lots[i + 1]!); this.setLevel(0); this.extend(); this.street.dropBehind(this.z); this.guards = this.guards.filter((g) => this.street.lots.includes(g.lot) || ((g.p.root.visible = false), false)); }
+    }
+    if (this.wantHorn > 0) this.wantHorn -= dt; this.bike.root.position.z = this.z; this.bike.update(dt, this.speed, gas); this.bike.root.position.x = 0; audio.engine(this.speed, gas, run || this.state === 'home'); audio.tick();
+    head.set(0, 1.5, this.z + 0.15); for (const g of this.guards) this.animate(g, dt); if (this.satgas?.root.visible) { this.satgas.update(dt); this.satgas.talk = 0.7; }
+    for (const l of this.street.lots) for (const c of l.coins) c.o.rotation.y = this.t * 2.6; this.street.update(dt, this.z); this.moveCamera(dt);
+    if (this.state === 'caught') { this.caughtT += dt; if (this.caughtT > 1.5) { this.state = 'over'; this.snapNext = true; } }
+  }
+  private snapNext = false;
+  private animate(g: Guard, dt: number): void {
+    const p = g.p, r = p.root; if (this.by === g && (this.state === 'caught' || this.state === 'over')) { p.update(dt); return; }
+    if (g.bark > 0) { g.bark -= dt; r.position.z -= dt * 1.5; r.position.x = damp(r.position.x, 0.6, 2, dt); r.rotation.y = damp(r.rotation.y, g.yaw, 9, dt); if (g.bark <= 0) { p.play('wave', 0.2); p.talk = 0.6; } p.update(dt); return; }
+    const active = g.lot === this.lot && this.state === 'run' && !g.lot.plan.bonus, toMe = Math.atan2(-r.position.x, this.z - r.position.z);
+    if (active && g.w.state === 'look') { g.yaw = near(g.yaw, toMe); r.rotation.y = damp(near(g.yaw, r.rotation.y), g.yaw, 17, dt); p.look = head; p.mood = -0.8; p.play('idle', 0.18); this.phone(p, ''); }
+    else if (active && g.w.state === 'tell') { const k = 1 - g.w.t / g.w.dur, half = near(g.away, toMe); r.rotation.y = damp(near(g.away, r.rotation.y), g.away + (half - g.away) * (0.18 + 0.3 * k), 9, dt); p.look = head; p.mood = -0.3; }
+    else if (!g.lot.plan.bonus) { r.rotation.y = damp(near(g.away, r.rotation.y), g.away, 7, dt); p.look = null; p.mood = 0; if (g.lot === this.lot || g.lot.plan.n > this.lot.plan.n) { p.play(g.clip, 0.35); this.phone(p, g.clip); } }
+    p.update(dt);
+  }
+  private hazards(dt: number): void {
+    const c = this.cat!, L = this.lot; if (c.lot === L) { c.hit -= dt; const sp = c.hit > 0 ? 3.4 : 0.62; c.x += c.dir * sp * dt; if (c.x < -1.8) c.dir = 1; if (c.x > 1.8) c.dir = -1; const z = L.hazardZ; c.o.position.set(c.x, c.hit > 0 ? Math.max(0, Math.sin((0.9 - c.hit) * 5)) * 0.3 : 0, z); c.o.rotation.y = c.dir > 0 ? Math.PI / 2 : -Math.PI / 2; c.parts.forEach((p, i) => { if (/^tail/.test(p.name)) p.rotation.y = Math.sin(this.t * 3) * 0.35; else p.rotation.x = Math.sin(this.t * sp * 14 + (i % 4 === 0 || i % 4 === 3 ? 0 : Math.PI)) * 0.45; }); if (!this.hzTold && this.z - z < 9) { this.hzTold = true; this.ev.hazard('cat'); } if (this.speed > 0.5 && c.hit <= 0 && Math.abs(c.x) < 0.46 && this.z - z < 1.15 && this.z - z > -0.6) { c.hit = 0.9; c.dir = c.x > 0 ? 1 : -1; this.bump(); audio.meow(); } }
+    if (this.cartLot === L) { const z = L.hazardZ - 2, x = Math.sin(this.t * 0.75) * 1.75; this.cart.position.set(x, 0, z); this.cart.rotation.y = Math.PI / 2 + Math.sin(this.t * 0.75 + 0.5) * 0.35; if (!this.hzTold && this.z - z < 9) { this.hzTold = true; this.ev.hazard('trolley'); } if (this.speed > 0.5 && this.armedCart < this.t && Math.abs(x) < 0.55 && this.z - z < 1.2 && this.z - z > -0.6) { this.armedCart = this.t + 1.6; this.bump(); audio.clang(); } }
+  }
+  private armedCart = 0;
+  private bump(): void { this.speed = 0; this.z += 0.25; this.shake = 0.35; this.gas = false; buzz('heavy'); for (const g of this.guards) if (g.lot === this.lot && g.z < this.z) g.w.alert(); }
+  private moveCamera(dt: number): void {
+    const c = this.camera, asp = c.aspect, wide = asp > 0.8; let fov = 50; this.shake = Math.max(0, this.shake - dt);
+    if (this.state === 'home') { const s = Math.sin(this.t * 0.25) * 0.25; tmp.set(1.85 + s, 1.32, this.z - 3.05); this.camPos.lerp(tmp, 1 - Math.exp(-3 * dt)); tmp.set(wide ? 0.6 : 0.12, wide ? 1.0 : 1.12, this.z + 0.2); this.camLook.lerp(tmp, 1 - Math.exp(-3 * dt)); fov = wide ? 42 : 47; }
+    else if (this.state === 'caught' || this.state === 'over') { const k = Math.min(1, this.caughtT / 1.4); tmp.set(0.05 + 0.1 * k, 1.62, this.z - 4.4 + 0.45 * k); this.camPos.copy(tmp); this.camLook.set(wide ? -0.35 : 0.40, damp(this.camLook.y, this.state === 'over' && !wide ? 0.5 : 1.2, 6, dt), this.z - 0.3); fov = wide ? 38 : 49; }
+    else { const r = this.speed / DRIVE.vmax; tmp.set(wide ? 0.5 : 0.5, 2.42 + r * 0.1, this.z + 5.1 + r * 0.55); this.camPos.x = damp(this.camPos.x, tmp.x, 5, dt); this.camPos.y = damp(this.camPos.y, tmp.y, 5, dt); this.camPos.z = damp(this.camPos.z, tmp.z, 9, dt); this.camLook.x = damp(this.camLook.x, wide ? -0.2 : 0.16, 5, dt); this.camLook.y = damp(this.camLook.y, 1.22, 5, dt); this.camLook.z = damp(this.camLook.z, this.z - 6.5, 9, dt); fov = 48 + r * 7; }
+    c.fov = damp(c.fov, fov, 6, dt); const s = this.shake * 0.12; c.position.copy(this.camPos).add(tmp.set((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, 0)); c.lookAt(this.camLook); c.updateProjectionMatrix();
+  }
+  render(): void {
+    this.renderer.render(this.scene, this.camera);
+    if (this.snapNext) { this.snapNext = false; if (!this.shotWanted) return; this.shotWanted = false; const y = this.camLook.y; this.camLook.y = 1.22; this.camera.lookAt(this.camLook); this.renderer.render(this.scene, this.camera); this.camLook.y = y; const s = this.renderer.domElement, c = document.createElement('canvas'); c.width = s.width; c.height = s.height; c.getContext('2d')!.drawImage(s, 0, 0); this.camera.lookAt(this.camLook); this.renderer.render(this.scene, this.camera); this.ev.over(c); }
+  }
+  warmup(): void { this.renderer.compile(this.scene, this.camera); }
+}
