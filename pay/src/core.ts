@@ -104,6 +104,14 @@ export function looksLikeGumroadKey(input: string): boolean {
   return /^[0-9A-F]{8}(-[0-9A-F]{8}){3}$/i.test(input.trim());
 }
 
+/** What an address counts as for rate limits: IPv6 by its /64, since one home or phone gets a whole /64. */
+export function ipKey(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.split('::').map((s) => (s ? s.split(':') : []));
+  const groups = tail ? [...head, ...Array<string>(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '').toLowerCase()).join(':');
+}
+
 // ------------------------------------------------------------------ BorderPay
 
 export const BORDERPAY_API = 'https://borderpay.id/api/v1';

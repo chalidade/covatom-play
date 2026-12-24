@@ -27,6 +27,7 @@ import {
   donationReturnUrl,
   gumroadOutcome,
   importPrivateKey,
+  ipKey,
   licenseCodeFor,
   looksLikeGumroadKey,
   modeOk,
@@ -133,7 +134,7 @@ async function readJson<T>(req: Request, cap = 4096): Promise<T | null> {
   }
 }
 
-const ip = (req: Request) => req.headers.get('cf-connecting-ip') ?? 'unknown';
+const ip = (req: Request) => ipKey(req.headers.get('cf-connecting-ip') ?? 'unknown');
 const maxDevices = (g: PayConfig) => g.maxDevices ?? 5;
 
 let keyCache: { raw: string; key: Promise<CryptoKey> } | null = null;
@@ -178,6 +179,20 @@ function sdk(env: Env): Response {
 
 // ------------------------------------------------------------------ license
 
+/**
+ * Uses one of a code's devices and signs its token; or why not.
+ * shortcut: KV has no atomic add, so activations at the same moment can pass the limit; move the count
+ * to a Durable Object if codes get shared around.
+ */
+async function activate(env: Env, code: string, g: GameEntry & { pay: PayConfig }): Promise<{ token: string } | { error: 'invalid' | 'revoked' | 'too_many_devices' }> {
+  const rec = await env.LICENSES.get<LicenseRecord>(`lic:${code}`, 'json');
+  if (!rec || (rec.game ?? 'neon-blocks') !== g.slug) return { error: 'invalid' };
+  if (rec.revoked) return { error: 'revoked' };
+  if (rec.uses >= maxDevices(g.pay)) return { error: 'too_many_devices' };
+  await env.LICENSES.put(`lic:${code}`, JSON.stringify({ ...rec, uses: rec.uses + 1 }));
+  return { token: await issue(env, g.slug, 'borderpay', code) };
+}
+
 async function redeem(req: Request, env: Env): Promise<Response> {
   if (await limited(env, `license:${ip(req)}`)) return json(req, env, { error: 'too_many_requests' }, 429);
   const body = await readJson<{ game?: unknown; key?: unknown }>(req);
@@ -188,11 +203,9 @@ async function redeem(req: Request, env: Env): Promise<Response> {
 
   const code = normaliseCode(raw);
   if (code) {
-    const rec = await env.LICENSES.get<LicenseRecord>(`lic:${code}`, 'json');
-    if (!rec || rec.revoked || (rec.game ?? 'neon-blocks') !== g.slug) return json(req, env, { error: 'invalid' }, 404);
-    if (rec.uses >= maxDevices(g.pay)) return json(req, env, { error: 'too_many_devices' }, 403);
-    await env.LICENSES.put(`lic:${code}`, JSON.stringify({ ...rec, uses: rec.uses + 1 }));
-    return json(req, env, { token: await issue(env, g.slug, 'borderpay', code), code });
+    const r = await activate(env, code, g);
+    if ('token' in r) return json(req, env, { token: r.token, code });
+    return r.error === 'too_many_devices' ? json(req, env, { error: r.error }, 403) : json(req, env, { error: 'invalid' }, 404);
   }
 
   if (looksLikeGumroadKey(raw) && g.pay.gumroadProductId) {
@@ -311,8 +324,14 @@ async function paymentStatus(req: Request, env: Env): Promise<Response> {
   if (!rec) return json(req, env, { error: 'not_found' }, 404);
   if (rec.game.startsWith(DONATION)) return json(req, env, { status: rec.status, donation: true });
   if (rec.status !== 'paid' || !rec.code) return json(req, env, { status: rec.status, game: rec.game });
+  const g = GAMES.get(rec.game);
+  if (!g) return json(req, env, { error: 'unknown_game' }, 404);
   // The reference is a random UUID only the buyer's browser knows: it can fetch its code and a token.
-  return json(req, env, { status: 'paid', game: rec.game, code: rec.code, token: await issue(env, rec.game, 'borderpay', rec.code) });
+  const r = await activate(env, rec.code, g);
+  if ('token' in r) return json(req, env, { status: 'paid', game: rec.game, code: rec.code, token: r.token });
+  // 'failed' ends the SDK's polling. A license not visible yet (KV lag) is worth another poll.
+  if (r.error === 'invalid') return json(req, env, { status: 'pending', game: rec.game });
+  return json(req, env, { status: 'failed', game: rec.game, error: r.error });
 }
 
 async function tokenOk(got: string | null, want: string | undefined): Promise<boolean> {

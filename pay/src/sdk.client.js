@@ -161,11 +161,13 @@ class Pay {
         store.set(this._refKey, null);
         return;
       }
-      if (r.data?.status === 'expired' || r.data?.status === 'failed' || r.status === 404) {
+      const timeUp = Date.now() + delay > until;
+      // A new payment can be a 404 for a minute (KV lag), so only a 404 that lasts closes it.
+      if (r.data?.status === 'expired' || r.data?.status === 'failed' || (r.status === 404 && timeUp)) {
         store.set(this._refKey, null);
         return this._emit('payment_closed');
       }
-      if (Date.now() + delay > until) return this._emit('payment_pending');
+      if (timeUp) return this._emit('payment_pending');
       await new Promise((res) => setTimeout(res, delay));
     }
   }
