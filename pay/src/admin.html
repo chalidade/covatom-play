@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voucher Covatom</title>
+<style>
+:root { --ink: #0e1a33; --dim: #55617a; --line: #d5deec; --blue: #1f5fe0; --bad: #b3261e; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f3f7ff; color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 24px 16px 60px; }
+h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 32px 0 10px; }
+p { margin: 0 0 12px; color: var(--dim); }
+.test { padding: 10px 14px; border: 2px dashed #c98a00; border-radius: 10px; color: #6b4a00; background: #fff8e5; }
+form { display: grid; gap: 14px; padding: 18px; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+label { display: grid; gap: 4px; font-weight: 600; } label small { font-weight: 400; color: var(--dim); }
+input, select { width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid #9fb0cc; border-radius: 10px; background: #fff; color: inherit; font: inherit; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+button { min-height: 46px; padding: 8px 18px; border: 0; border-radius: 10px; background: var(--blue); color: #fff; font: 600 16px system-ui; cursor: pointer; }
+button.plain { background: #e6edfa; color: var(--ink); } button:disabled { opacity: .5; }
+:focus-visible { outline: 3px solid #ffc21a; outline-offset: 2px; }
+[role=status] { min-height: 24px; margin: 12px 0 0; font-weight: 600; color: var(--ink); } [role=status].bad { color: var(--bad); }
+ul { list-style: none; margin: 0; padding: 0; } li { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
+li > div { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; } li b { font: 700 18px ui-monospace, Menlo, Consolas, monospace; } li small { display: block; color: var(--dim); font-size: 14px; } li.off b { text-decoration: line-through; color: var(--dim); }
+li button { min-height: 44px; padding: 6px 14px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+<h1>Voucher</h1>
+__TEST__
+<form id="in">
+  <label>Kata sandi<input id="pw" type="password" autocomplete="current-password" required minlength="8"></label>
+  <button>Masuk</button>
+</form>
+<div id="app" hidden>
+  <p>Orang memasukkan kode ini di Profil, menu "Punya kode?".</p>
+  <form id="new">
+    <label>Aplikasi<select id="game">__GAMES__</select></label>
+    <label>Kode<input id="code" maxlength="24" placeholder="Contoh: GURUHEBAT" autocomplete="off" autocapitalize="characters"><small>4 sampai 24 huruf dan angka. Kosongkan untuk kode acak yang tidak bisa ditebak.</small></label>
+    <div class="two"><label>Gratis selama<select id="unit"><option value="1">Hari</option><option value="30">Bulan (30 hari)</option><option value="0">Selamanya</option></select></label>
+      <label id="numl">Berapa<input id="num" type="number" min="1" max="3650" value="7" required></label></div>
+    <div class="two"><label>Paling banyak dipakai berapa HP<input id="max" type="number" min="1" max="100000" value="50" required></label>
+      <label>Terakhir bisa dimasukkan<input id="last" type="date"></label></div>
+    <label>Catatan untuk diri sendiri<input id="note" maxlength="80" placeholder="Contoh: lomba SD Melati"></label>
+    <button>Buat voucher</button>
+  </form>
+  <p id="msg" role="status"></p>
+  <h2>Voucher yang sudah dibuat</h2>
+  <ul id="list"></ul>
+</div>
+<p id="err" role="status" class="bad"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), DAY = 864e5;
+let pw = '';
+try { pw = sessionStorage.getItem('pw') || ''; } catch {}
+const SAY = { wrong_password: 'Kata sandinya salah.', not_configured: 'Kata sandi admin belum dipasang di server.', too_many_requests: 'Terlalu sering mencoba. Tunggu satu menit.', code_taken: 'Kode itu sudah pernah dibuat. Pakai kode lain.', bad_voucher: 'Ada isian yang belum benar. Kode harus 4 sampai 24 huruf dan angka, dan gratisnya paling lama 3.650 hari.' };
+async function ask(body) {
+  let r;
+  try { r = await fetch('/v1/admin/vouchers', { method: 'POST', headers: { authorization: 'Bearer ' + pw, 'content-type': 'application/json' }, body: JSON.stringify({ game: $('game').value, ...body }) }); } catch { throw new Error('Tidak ada sambungan internet.'); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(SAY[d.error] || 'Gagal. Coba lagi.');
+  return d;
+}
+const date = (ms) => new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+const span = (d) => (d === null ? 'selamanya' : d % 30 ? d + ' hari' : d / 30 + ' bulan');
+const tell = (t, bad) => { $('msg').textContent = t; $('msg').className = bad ? 'bad' : ''; };
+async function list() {
+  const { vouchers } = await ask({ act: 'list' });
+  $('list').replaceChildren(...(vouchers.length ? vouchers.map((v) => {
+    const li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small'), t = document.createElement('button'), c = document.createElement('button');
+    b.textContent = v.code; li.className = v.off ? 'off' : '';
+    s.textContent = ['Gratis ' + span(v.days), 'dipakai ' + v.used + ' dari ' + v.max + ' HP', v.last && 'sampai ' + date(v.last), v.off && 'dimatikan', v.note].filter(Boolean).join(', ');
+    d.append(b, s);
+    c.textContent = 'Salin'; c.className = 'plain'; c.type = 'button'; c.setAttribute('aria-label', 'Salin ' + v.code);
+    c.onclick = async () => { try { await navigator.clipboard.writeText(v.code); tell('Kode ' + v.code + ' disalin.'); } catch { tell('Tidak bisa menyalin. Tulis kodenya: ' + v.code, true); } };
+    t.textContent = v.off ? 'Nyalakan' : 'Matikan'; t.className = 'plain'; t.type = 'button'; t.setAttribute('aria-label', t.textContent + ' ' + v.code);
+    t.onclick = async () => { t.disabled = true; try { await ask({ act: v.off ? 'on' : 'off', code: v.code }); await list(); tell(v.off ? 'Voucher ' + v.code + ' menyala lagi.' : 'Voucher ' + v.code + ' dimatikan. HP yang memakainya ikut terkunci saat tersambung internet.'); } catch (e) { t.disabled = false; tell(e.message, true); } };
+    li.append(d, c, t); return li;
+  }) : [Object.assign(document.createElement('li'), { textContent: 'Belum ada voucher.' })]));
+}
+async function enter() {
+  $('err').textContent = '';
+  try { await list(); $('in').hidden = true; $('app').hidden = false; try { sessionStorage.setItem('pw', pw); } catch {} } catch (e) { try { sessionStorage.removeItem('pw'); } catch {} $('err').textContent = e.message; }
+}
+$('in').onsubmit = (e) => { e.preventDefault(); pw = $('pw').value; void enter(); };
+$('unit').onchange = () => { const f = $('unit').value === '0'; $('numl').hidden = f; $('num').disabled = f; $('num').value = $('unit').value === '30' ? 1 : 7; };
+$('game').onchange = () => void list().catch((e) => tell(e.message, true));
+$('new').onsubmit = async (e) => {
+  e.preventDefault();
+  const go = e.submitter; if (go) go.disabled = true;
+  const unit = +$('unit').value, last = $('last').value;
+  try {
+    const r = await ask({ act: 'create', code: $('code').value, note: $('note').value, days: unit ? unit * +$('num').value : null, max: +$('max').value, last: last ? new Date(last + 'T23:59:59').getTime() : null });
+    $('code').value = ''; $('note').value = ''; await list(); tell('Voucher ' + r.code + ' siap dibagikan.');
+  } catch (x) { tell(x.message, true); } finally { if (go) go.disabled = false; }
+};
+if (pw) void enter();
+</script>
+</body>
+</html>

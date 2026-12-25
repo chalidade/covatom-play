@@ -1,0 +1,14 @@
+[
+  {
+    "slug": "covatom-math",
+    "title": "Covatom Math",
+    "site": "https://math.covatom.com",
+    "vouchers": true,
+    "pay": {
+      "product": "Buka Semua Trik",
+      "priceIdr": 79000,
+      "priceUsd": "",
+      "perks": []
+    }
+  }
+]

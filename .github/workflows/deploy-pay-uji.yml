@@ -1,0 +1,39 @@
+# Deploys the test Worker covatom-pay-uji (pay/, [env.uji]) from uji/ branches. It never touches covatom-pay itself.
+name: Deploy pay (uji)
+on:
+  push:
+    branches: ['uji/**']
+    paths: ['pay/**', 'games.json', '.github/workflows/deploy-pay-uji.yml']
+permissions:
+  contents: read
+concurrency: deploy-pay-uji
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    defaults:
+      run:
+        working-directory: pay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+      - name: Deploy, with a signing key of its own the first time
+        if: ${{ env.CF_TOKEN != '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          npx wrangler deploy --env uji
+          if ! npx wrangler secret list --env uji | grep -q SIGNING_KEY; then
+            node scripts/gen-keys.mjs > /dev/null
+            npx wrangler secret put SIGNING_KEY --env uji < signing-key.private.json
+            rm signing-key.private.json
+          fi
+      - name: Smoke test
+        if: ${{ env.CF_TOKEN != '' }}
+        run: sleep 10 && node scripts/smoke.mjs https://covatom-pay-uji.chalidade.workers.dev

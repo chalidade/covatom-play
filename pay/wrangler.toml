@@ -1,6 +1,7 @@
 # covatom-pay: web purchases for every play.covatom.com game (Gumroad + BorderPay).
 # Games and prices: the "pay" block of each game in ../games.json.
-# Secrets (`npx wrangler secret put NAME`, never here): SIGNING_KEY, BORDERPAY_API_KEY, BORDERPAY_WEBHOOK_TOKEN.
+# Products with a site of their own: products.json.
+# Secrets (`npx wrangler secret put NAME`, never here): SIGNING_KEY, BORDERPAY_API_KEY, BORDERPAY_WEBHOOK_TOKEN, ADMIN_PASSWORD (opens /admin).
 name = "covatom-pay"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
@@ -10,7 +11,7 @@ account_id = "e4845ae23af74b101d574db4092f093d"
 
 [[rules]]
 type = "Text"
-globs = ["**/*.client.js"]
+globs = ["**/*.client.js", "**/*.html"]
 fallthrough = false
 
 [[kv_namespaces]]
@@ -22,9 +23,42 @@ name = "LIMITER"
 namespace_id = "1001"
 simple = { limit = 20, period = 60 }
 
+[[durable_objects.bindings]]
+name = "VOUCHERS"
+class_name = "Vouchers"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Vouchers"]
+
 [vars]
 SITE = "https://play.covatom.com"
 ALLOWED_ORIGINS = "https://chalidade.github.io,http://localhost:5173,http://localhost:4200"
 # Public half of SIGNING_KEY (printed by `npm run keys`). Public on purpose; built into /sdk.js.
 LICENSE_PUBKEY = "TGbC-eEBrylsZbrZ1gK45FoxKtpymkc-BuMcWpPu69c.xe756J9pE80lCUSQRtxUcVeXmUjo0NUq0MfWY8YamrE"
 GUMROAD_ALLOW_TEST = "false"
+
+# The test Worker, covatom-pay-uji: its own storage, no BorderPay key, payments made on a page of our own without money.
+# Deployed by .github/workflows/deploy-pay-uji.yml. Codes made here open only test sites.
+[env.uji]
+name = "covatom-pay-uji"
+
+[[env.uji.kv_namespaces]]
+binding = "LICENSES"
+
+[[env.uji.ratelimits]]
+name = "LIMITER"
+namespace_id = "1002"
+simple = { limit = 20, period = 60 }
+
+[[env.uji.durable_objects.bindings]]
+name = "VOUCHERS"
+class_name = "Vouchers"
+
+[env.uji.vars]
+SITE = "https://play.covatom.com"
+ALLOWED_ORIGINS = "https://*.covatom-math.pages.dev,http://localhost:5173,http://localhost:4173"
+LICENSE_PUBKEY = ""
+GUMROAD_ALLOW_TEST = "false"
+SIMULATE_PAYMENTS = "true"
+ADMIN_PASSWORD_SHA256 = "905be355e92ec5ae96fa1ead31525bb7a2409723fa3a22a9b99a7e1039d9cb48"

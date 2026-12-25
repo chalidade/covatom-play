@@ -1,4 +1,4 @@
 node_modules
 .wrangler
 signing-key.private.json
-.dev.vars
+.dev.vars*

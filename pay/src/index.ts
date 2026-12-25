@@ -12,11 +12,18 @@
 //   POST /v1/donate/create {site, amount, path}  a donation (any amount within the site's bounds in
 //                                         donations.json) → {reference, payUrl}; status via the same
 //                                         /v1/borderpay/status, which then returns only {status, donation}
+//   POST /v1/check         {game, key, device}  is a code this device entered before still good? → {status, until?}
+//   GET  /admin                           the owner's page for making vouchers
+//   POST /v1/admin/vouchers {game, act}   list, create, on, off (Authorization: Bearer <admin password>)
+//
+// Products that are not games on play.covatom.com (their own site, no portal page) are in ../products.json.
 //
 // Game prices are the server's; nothing the browser sends sets them. A donation's amount is the donor's
 // choice, kept within donations.json's bounds, and unlocks nothing. Keys are Worker secrets.
 import games from '../../games.json';
 import donations from '../donations.json';
+import products from '../products.json';
+import ADMIN_PAGE from './admin.html';
 import SDK_SOURCE from './sdk.client.js';
 import {
   BORDERPAY_API,
@@ -31,13 +38,19 @@ import {
   looksLikeGumroadKey,
   modeOk,
   normaliseCode,
+  originAllowed,
   payPageUrl,
   sha256Hex,
+  randomVoucher,
   signToken,
   type BorderpayStatus,
   type Entitlement,
   type GumroadVerify,
 } from './core';
+import { DEVICE, parseVoucher, voucherKey } from './voucher';
+import { Vouchers } from './vouchers';
+
+export { Vouchers };
 
 interface PayConfig {
   product: string;
@@ -52,6 +65,10 @@ interface GameEntry {
   slug: string;
   title: string;
   pay?: PayConfig;
+  /** Set for products with a site of their own: buyers go back there. */
+  site?: string;
+  /** Also takes voucher codes. The game SDK does not know these, so only for sites that call the API themselves. */
+  vouchers?: boolean;
 }
 
 interface DonationSite {
@@ -67,7 +84,7 @@ const DONATIONS = new Map((donations as DonationSite[]).map((d) => [d.slug, d]))
 /** Payment records of donations carry this prefix in `game`; they never get a license. */
 const DONATION = 'donate:';
 
-const GAMES = new Map((games as GameEntry[]).filter((g) => g.pay).map((g) => [g.slug, g as GameEntry & { pay: PayConfig }]));
+const GAMES = new Map([...(games as GameEntry[]), ...(products as GameEntry[])].filter((g) => g.pay).map((g) => [g.slug, g as GameEntry & { pay: PayConfig }]));
 
 interface RateLimit {
   limit(o: { key: string }): Promise<{ success: boolean }>;
@@ -84,7 +101,17 @@ export interface Env {
   SIGNING_KEY: string;
   BORDERPAY_API_KEY?: string;
   BORDERPAY_WEBHOOK_TOKEN?: string;
+  VOUCHERS: DurableObjectNamespace<Vouchers>;
+  /** Opens /admin. A secret in production; the test Worker has only its SHA-256 in wrangler.toml. */
+  ADMIN_PASSWORD?: string;
+  ADMIN_PASSWORD_SHA256?: string;
+  /** "true" only on the test Worker: payments are made on a page of our own, without money. */
+  SIMULATE_PAYMENTS?: string;
 }
+
+/** Never on when a BorderPay key is set. */
+const simulated = (env: Env) => env.SIMULATE_PAYMENTS === 'true' && !env.BORDERPAY_API_KEY;
+const canPay = (env: Env) => !!borderpayMode(env.BORDERPAY_API_KEY) || simulated(env);
 
 interface PaymentRecord {
   game: string;
@@ -100,17 +127,20 @@ interface LicenseRecord {
   src: 'borderpay';
   ref: string;
   uses: number;
+  /** Devices that sent an id with the code: entering it again takes no extra place. */
+  devices?: string[];
   created: number;
   revoked?: boolean;
 }
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
 
+const allowedOrigins = (env: Env) => [env.SITE, ...env.ALLOWED_ORIGINS.split(','), ...[...DONATIONS.values()].map((d) => d.site), ...[...GAMES.values()].flatMap((g) => g.site ?? [])].map((s) => s.trim());
+
 function cors(req: Request, env: Env): Record<string, string> {
   const origin = req.headers.get('origin') ?? '';
-  const allowed = [env.SITE, ...env.ALLOWED_ORIGINS.split(','), ...[...DONATIONS.values()].map((d) => d.site)].map((s) => s.trim());
-  if (!allowed.includes(origin)) return {};
-  return { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-allow-headers': 'content-type', vary: 'origin' };
+  if (!originAllowed(origin, allowedOrigins(env))) return {};
+  return { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400', vary: 'origin' };
 }
 
 function json(req: Request, env: Env, body: unknown, status = 200): Response {
@@ -163,14 +193,18 @@ function config(req: Request, env: Env): Response {
     priceUsd: g.pay.priceUsd,
     priceIdr: `Rp${g.pay.priceIdr.toLocaleString('id-ID')}`,
     card: !!(g.pay.gumroadUrl && g.pay.gumroadProductId),
-    qris: !!borderpayMode(env.BORDERPAY_API_KEY),
+    qris: canPay(env),
+    vouchers: !!g.vouchers,
+    test: simulated(env) || borderpayMode(env.BORDERPAY_API_KEY) === 'test',
     gumroadUrl: g.pay.gumroadUrl ?? null,
     maxDevices: maxDevices(g.pay),
   });
 }
 
+const publicHalf = (env: Env) => { const k = JSON.parse(env.SIGNING_KEY) as { x: string; y: string }; return `${k.x}.${k.y}`; };
+
 function sdk(env: Env): Response {
-  const body = SDK_SOURCE.replace('__PUBLIC_KEY__', env.LICENSE_PUBKEY);
+  const body = SDK_SOURCE.replace('__PUBLIC_KEY__', env.LICENSE_PUBKEY || publicHalf(env));
   return new Response(body, {
     headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' },
   });
@@ -180,18 +214,22 @@ function sdk(env: Env): Response {
 
 async function redeem(req: Request, env: Env): Promise<Response> {
   if (await limited(env, `license:${ip(req)}`)) return json(req, env, { error: 'too_many_requests' }, 429);
-  const body = await readJson<{ game?: unknown; key?: unknown }>(req);
+  const body = await readJson<{ game?: unknown; key?: unknown; device?: unknown }>(req);
   const g = GAMES.get(typeof body?.game === 'string' ? body.game : 'neon-blocks');
   if (!g) return json(req, env, { error: 'unknown_game' }, 404);
   const raw = typeof body?.key === 'string' ? body.key.trim() : '';
   if (!raw || raw.length > 80) return json(req, env, { error: 'invalid' }, 400);
 
+  const device = typeof body?.device === 'string' && DEVICE.test(body.device) ? body.device : null;
+
   const code = normaliseCode(raw);
   if (code) {
     const rec = await env.LICENSES.get<LicenseRecord>(`lic:${code}`, 'json');
     if (!rec || rec.revoked || (rec.game ?? 'neon-blocks') !== g.slug) return json(req, env, { error: 'invalid' }, 404);
-    if (rec.uses >= maxDevices(g.pay)) return json(req, env, { error: 'too_many_devices' }, 403);
-    await env.LICENSES.put(`lic:${code}`, JSON.stringify({ ...rec, uses: rec.uses + 1 }));
+    if (!device || !rec.devices?.includes(device)) {
+      if (rec.uses >= maxDevices(g.pay)) return json(req, env, { error: 'too_many_devices' }, 403);
+      await env.LICENSES.put(`lic:${code}`, JSON.stringify({ ...rec, uses: rec.uses + 1, ...(device ? { devices: [...(rec.devices ?? []), device] } : {}) }));
+    }
     return json(req, env, { token: await issue(env, g.slug, 'borderpay', code), code });
   }
 
@@ -205,7 +243,69 @@ async function redeem(req: Request, env: Env): Promise<Response> {
     return json(req, env, { token: await issue(env, g.slug, 'gumroad', raw.toUpperCase()) });
   }
 
+  if (g.vouchers && device && voucherKey(raw)) {
+    // No token: the SDK reads any token as bought for good. `until` is null (forever) or a moment in ms.
+    const r = await vouchers(env).claim(g.slug, raw, device, Date.now());
+    return r.ok ? json(req, env, { voucher: true, code: r.code, until: r.until }) : json(req, env, { error: r.error }, r.error === 'invalid' ? 404 : 403);
+  }
+
   return json(req, env, { error: 'invalid' }, 400);
+}
+
+const vouchers = (env: Env) => env.VOUCHERS.get(env.VOUCHERS.idFromName('all'));
+
+/** Asked now and then by a site that already opened something, so a code that was turned off stops working there too. */
+async function check(req: Request, env: Env): Promise<Response> {
+  if (await limited(env, `check:${ip(req)}`)) return json(req, env, { error: 'too_many_requests' }, 429);
+  const body = await readJson<{ game?: unknown; key?: unknown; device?: unknown }>(req);
+  const g = GAMES.get(typeof body?.game === 'string' ? body.game : '');
+  const raw = typeof body?.key === 'string' ? body.key.trim() : '';
+  if (!g || !raw || raw.length > 80) return json(req, env, { error: 'invalid' }, 400);
+  const code = normaliseCode(raw);
+  if (code) {
+    const rec = await env.LICENSES.get<LicenseRecord>(`lic:${code}`, 'json');
+    // KV may not know a brand new code everywhere yet: that is "unknown", never "revoked".
+    return json(req, env, !rec || (rec.game ?? 'neon-blocks') !== g.slug ? { status: 'unknown' } : rec.revoked ? { status: 'revoked' } : { status: 'ok', until: null });
+  }
+  if (!g.vouchers || typeof body?.device !== 'string' || !DEVICE.test(body.device)) return json(req, env, { status: 'unknown' });
+  return json(req, env, await vouchers(env).check(g.slug, raw, body.device, Date.now()));
+}
+
+// -------------------------------------------------------------------- admin
+
+async function adminOk(req: Request, env: Env): Promise<boolean> {
+  const got = /^Bearer (.{8,200})$/.exec(req.headers.get('authorization') ?? '')?.[1];
+  const want = env.ADMIN_PASSWORD_SHA256 || (env.ADMIN_PASSWORD ? await sha256Hex(env.ADMIN_PASSWORD) : '');
+  return !!got && !!want && tokenOk(await sha256Hex(got), want);
+}
+
+/** Only called from /admin on this same origin, so it sends no CORS headers. */
+async function admin(req: Request, env: Env): Promise<Response> {
+  const say = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: JSON_HEADERS });
+  if (await limited(env, `admin:${ip(req)}`)) return say({ error: 'too_many_requests' }, 429);
+  if (!env.ADMIN_PASSWORD && !env.ADMIN_PASSWORD_SHA256) return say({ error: 'not_configured' }, 503);
+  if (!(await adminOk(req, env))) return say({ error: 'wrong_password' }, 401);
+  const b = await readJson<Record<string, unknown>>(req);
+  const g = GAMES.get(typeof b?.game === 'string' ? b.game : '');
+  if (!b || !g?.vouchers) return say({ error: 'unknown_game' }, 404);
+  const db = vouchers(env);
+  if (b.act === 'create') {
+    const n = parseVoucher(b, randomVoucher(), Date.now());
+    if (!n) return say({ error: 'bad_voucher' }, 400);
+    if (!(await db.create(g.slug, n, Date.now()))) return say({ error: 'code_taken' }, 409);
+    return say({ ok: true, code: n.code });
+  }
+  if (b.act === 'on' || b.act === 'off') return (await db.turn(g.slug, String(b.code), b.act === 'off')) ? say({ ok: true }) : say({ error: 'not_found' }, 404);
+  if (b.act === 'list') return say({ vouchers: await db.list(g.slug) });
+  return say({ error: 'invalid' }, 400);
+}
+
+function adminPage(env: Env): Response {
+  const list = [...GAMES.values()].filter((g) => g.vouchers).map((g) => `<option value="${g.slug}">${g.title}</option>`).join('');
+  const page = ADMIN_PAGE.replace('__GAMES__', list).replace('__TEST__', simulated(env) ? '<p class="test">Versi uji. Voucher di sini hanya berlaku di situs uji.</p>' : '');
+  return new Response(page, {
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'" },
+  });
 }
 
 // ---------------------------------------------------------------- BorderPay
@@ -222,7 +322,7 @@ async function bp<T>(env: Env, path: string, init?: RequestInit): Promise<{ stat
 }
 
 async function createPayment(req: Request, env: Env): Promise<Response> {
-  if (!borderpayMode(env.BORDERPAY_API_KEY)) return json(req, env, { error: 'not_configured' }, 503);
+  if (!canPay(env)) return json(req, env, { error: 'not_configured' }, 503);
   if (await limited(env, `create:${ip(req)}`)) return json(req, env, { error: 'too_many_requests' }, 429);
   const body = await readJson<{ game?: unknown }>(req);
   const g = GAMES.get(typeof body?.game === 'string' ? body.game : 'neon-blocks');
@@ -231,11 +331,18 @@ async function createPayment(req: Request, env: Env): Promise<Response> {
   if (!Number.isSafeInteger(amount) || amount <= 0) return json(req, env, { error: 'not_configured' }, 503);
 
   const reference = crypto.randomUUID();
-  const returnUrl = new URL(`/${g.slug}/`, env.SITE);
+  // A product with a site of its own: back to the page that asked when it is one of ours (a preview), else to that site.
+  const origin = req.headers.get('origin') ?? '';
+  const returnUrl = g.site ? new URL('/', originAllowed(origin, allowedOrigins(env)) ? origin : g.site) : new URL(`/${g.slug}/`, env.SITE);
   returnUrl.searchParams.set('bp', reference);
   const rec: PaymentRecord = { game: g.slug, status: 'pending', amount, created: Date.now() };
   // Kept 30 days: long enough for a virtual account to be paid and the buyer to come back.
   await env.LICENSES.put(`bp:${reference}`, JSON.stringify(rec), { expirationTtl: 30 * 86400 });
+
+  if (simulated(env)) {
+    await env.LICENSES.put(`sim:${reference}`, returnUrl.toString(), { expirationTtl: 86400 });
+    return json(req, env, { reference, payUrl: new URL(`/uji/bayar?ref=${reference}`, req.url).toString(), amount });
+  }
 
   const r = await bp<{ pay_url?: string }>(env, '/payments', {
     method: 'POST',
@@ -273,6 +380,25 @@ async function createDonation(req: Request, env: Env): Promise<Response> {
   return json(req, env, { reference, payUrl: payPageUrl(r.data, reference), amount });
 }
 
+/** The test Worker's stand-in for BorderPay's answer. */
+async function simulatedStatus(env: Env, rec: PaymentRecord, reference: string): Promise<{ status: number; data: BorderpayStatus | null }> {
+  const status = (await env.LICENSES.get(`simdone:${reference}`)) ?? 'pending';
+  return { status: 200, data: { reference_id: reference, order_amount: rec.amount, status, method: 'uji' } };
+}
+
+/** The test Worker's stand-in for BorderPay's payment page. Exists only while payments are simulated. */
+async function simulatedPay(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url), ref = url.searchParams.get('ref') ?? '';
+  const back = REFERENCE.test(ref) ? await env.LICENSES.get(`sim:${ref}`) : null;
+  if (!back) return new Response('Pembayaran uji tidak ditemukan.', { status: 404 });
+  if (req.method === 'POST') {
+    await env.LICENSES.put(`simdone:${ref}`, url.searchParams.get('hasil') === 'lunas' ? 'paid' : 'failed', { expirationTtl: 86400 });
+    return new Response(null, { status: 303, headers: { location: back } });
+  }
+  const button = (hasil: string, text: string) => `<form method="post" action="/uji/bayar?ref=${ref}&amp;hasil=${hasil}"><button>${text}</button></form>`;
+  return new Response(`<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Pembayaran uji</title><style>body{font:17px/1.5 system-ui;max-width:420px;margin:12vh auto;padding:0 20px}button{width:100%;min-height:52px;margin-top:12px;font:600 17px system-ui}</style><h1>Pembayaran uji</h1><p>Ini pengganti halaman BorderPay. Tidak ada uang yang dibayar.</p>${button('lunas', 'Anggap sudah dibayar')}${button('batal', 'Batalkan')}</html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+}
+
 /** Asks BorderPay about a payment and records it as paid (with its license) when it truly is. */
 async function refresh(env: Env, reference: string): Promise<PaymentRecord | null> {
   const stored = await env.LICENSES.get<PaymentRecord>(`bp:${reference}`, 'json');
@@ -280,7 +406,7 @@ async function refresh(env: Env, reference: string): Promise<PaymentRecord | nul
   const rec: PaymentRecord = { ...stored, game: stored.game ?? 'neon-blocks' };
   const donation = rec.game.startsWith(DONATION);
   if (rec.status === 'paid' && (rec.code || donation)) return rec;
-  const r = await bp<BorderpayStatus>(env, `/payments/${encodeURIComponent(reference)}`);
+  const r = simulated(env) ? await simulatedStatus(env, rec, reference) : await bp<BorderpayStatus>(env, `/payments/${encodeURIComponent(reference)}`);
   if (r.status === 404 || !r.data) return rec;
   if (donation && borderpayPaid(r.data, reference, rec.amount)) {
     const paid: PaymentRecord = { ...rec, status: 'paid', method: typeof r.data.method === 'string' ? r.data.method.slice(0, 30) : undefined };
@@ -355,6 +481,10 @@ export default {
       if (req.method === 'GET' && url.pathname === '/v1/borderpay/status') return await paymentStatus(req, env);
       if (req.method === 'POST' && url.pathname === '/v1/borderpay/webhook') return await webhook(req, env);
       if (req.method === 'GET' && url.pathname === '/health') return Response.json({ ok: true, borderpay: borderpayMode(env.BORDERPAY_API_KEY) ?? 'off', games: [...GAMES.keys()], donations: [...DONATIONS.keys()] });
+      if (req.method === 'POST' && url.pathname === '/v1/check') return await check(req, env);
+      if (req.method === 'GET' && url.pathname === '/admin') return adminPage(env);
+      if (req.method === 'POST' && url.pathname === '/v1/admin/vouchers') return await admin(req, env);
+      if (simulated(env) && url.pathname === '/uji/bayar') return await simulatedPay(req, env);
       return json(req, env, { error: 'not_found' }, 404);
     } catch (e) {
       console.error(url.pathname, e);

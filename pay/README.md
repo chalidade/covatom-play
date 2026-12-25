@@ -51,6 +51,22 @@ shopButton.onclick = () => pay.openShop();                 // ready-made shop sh
 
 The purchase is saved in the browser and checked against a signed token, so it still works offline.
 
+## Products with a site of their own, and vouchers
+
+Products that are not games on the portal (today: Covatom Math) are in **`pay/products.json`**. The `pay` block is the same as in `games.json`. `site` is where buyers go back to. With `vouchers: true` the product also takes vouchers: codes you hand out that open it for free, for some days or forever.
+
+- **Making vouchers:** open `/admin` on the Worker. It needs the secret `ADMIN_PASSWORD` (`npx wrangler secret put ADMIN_PASSWORD`, at least 8 characters, better long).
+- **Free days** count from the moment a device enters the code. Entering it again does not start them over and takes no second place.
+- **Turning a voucher off** also locks devices that used it, the next time they ask `/v1/check`.
+- `POST /v1/license {game, key, device}` takes licences and vouchers. `device` is a random id the browser makes (16 to 40 of `0-9a-z`). A voucher answers `{voucher: true, code, until}`, where `until` is null for forever. It gives no token, because the SDK reads every token as bought for good.
+- `POST /v1/check {game, key, device}` answers `{status: 'ok' | 'revoked' | 'expired' | 'unknown', until}` and takes no place. Treat `unknown` as no news, not as a refusal.
+
+Vouchers live in a Durable Object (`src/vouchers.ts`), so a limit holds even when many people enter a code at once.
+
+## Test Worker
+
+Pushing a branch named `uji/…` deploys **`covatom-pay-uji`**: its own storage, no BorderPay key, and a pretend payment page where no money moves. Its `/admin` password is known to the owner; only its SHA-256 is in `wrangler.toml`. `node scripts/smoke.mjs <address> [admin password]` tries the whole flow on it or on `npx wrangler dev --env uji`.
+
 ## Donations (other sites)
 
 Sites listed in **`pay/donations.json`** (today: toowl on `lab.covatom.com`) can take a donation of any amount within `minIdr`–`maxIdr` through BorderPay. Nothing is unlocked and no code or token is issued.

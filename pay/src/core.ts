@@ -89,6 +89,22 @@ export async function licenseCodeFor(reference: string, secret: string): Promise
   return `CV-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
 }
 
+/** A voucher code nobody can guess, for when the owner typed none. */
+export function randomVoucher(): string {
+  const chars = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => ALPHABET[b % 32]).join('');
+  return `${chars.slice(0, 4)}-${chars.slice(4)}`;
+}
+
+/** An entry is an exact origin, or `https://*.example.com` for every host one level below it. */
+export function originAllowed(origin: string, allowed: string[]): boolean {
+  return !!origin && allowed.some((a) => {
+    const at = a.indexOf('*.');
+    if (at < 0) return a === origin;
+    const host = origin.startsWith(a.slice(0, at)) && origin.endsWith(a.slice(at + 1)) ? origin.slice(at, origin.length - (a.length - at - 1)) : '';
+    return /^[a-z0-9-]+$/.test(host);
+  });
+}
+
 /** Normalises what a player typed: upper case, no spaces, ambiguous letters mapped (O→0, I/L→1). NB- is the old prefix. */
 export function normaliseCode(input: string): string | null {
   const s = input.trim().toUpperCase().replace(/\s+/g, '');
