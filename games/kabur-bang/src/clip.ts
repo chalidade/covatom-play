@@ -1,12 +1,12 @@
 /** Records the last lot into a vertical video, on the phone itself, so the moment of being caught can be posted. Off on slow phones. */
-import { audio } from './audio'; import { getLang } from './i18n'; import { rupiah, titleFor } from './rules'; import { save } from './store';
+import { audio } from './audio'; import { getLang } from './i18n'; import { dayNumber, rupiah, titleFor } from './rules'; import { save } from './store';
 const W = 540, H = 960, F = (w: number, s: number) => `${w} ${s}px "Barlow Condensed", sans-serif`, TYPES = ['avc1.42E01F,mp4a.40.2', 'avc1.4D401F,mp4a.40.2', 'avc1.42E01F,opus', 'avc1,mp4a.40.2'].map((c) => `video/mp4;codecs=${c}`).concat('video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm');
 export interface End { shot: HTMLCanvasElement; saved: number; lots: number; city: string }
 class Clip {
   private cv: HTMLCanvasElement | null = null; private g!: CanvasRenderingContext2D; private rec: MediaRecorder | null = null; private stream: MediaStream | null = null; private born = 0; private last = 0; private end: End | null = null; private endAt = 0; private shout = ''; private type = ''; private off = false;
   /** The finished clip of the last run; null while there is none. */
   blob: Blob | null = null; making: Promise<Blob | null> | null = null; private done: ((b: Blob | null) => void) | null = null;
-  get able(): boolean { if (this.off || !save.clip || typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) return false; const n = navigator as Navigator & { deviceMemory?: number }; if ((n.deviceMemory ?? 8) < 3 || (n.hardwareConcurrency ?? 8) < 4) return false; return !!(this.type ||= TYPES.find((x) => MediaRecorder.isTypeSupported(x)) ?? ''); }
+  get able(): boolean { if (this.off || !save.clip || save.clipOff > dayNumber() || typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) return false; const n = navigator as Navigator & { deviceMemory?: number }; if ((n.deviceMemory ?? 8) < 3 || (n.hardwareConcurrency ?? 8) < 4) return false; return !!(this.type ||= TYPES.find((x) => MediaRecorder.isTypeSupported(x)) ?? ''); }
   get active(): boolean { return !!this.rec; }
   /** The phone cannot keep up: no more recording until the next visit. */
   disable(): void { this.off = true; this.cancel(); }
