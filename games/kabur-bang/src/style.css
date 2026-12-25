@@ -86,3 +86,4 @@ nav{display:grid;grid-template-columns:repeat(5,1fr);background:var(--ink)}.tab{
 .match .three.on{display:block;position:absolute;left:0;right:0;top:34%;text-align:center;font-weight:800;font-size:min(150px,31vw);line-height:1;text-shadow:0 4px 30px rgba(0,0,0,.5)}.match .three.small{font-size:min(64px,16vw)}.three.hit{animation:hitc .3s}@keyframes hitc{0%{transform:scale(1.5);opacity:0}}
 .news.pays{background:#fff}
 .match.acting .honk{display:none}
+.trouble{display:grid;gap:8px}.trouble .none{margin:12px 0 4px}.trouble small{font-weight:500;font-size:16px;color:var(--mut)}
