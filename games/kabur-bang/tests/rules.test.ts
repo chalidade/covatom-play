@@ -38,6 +38,7 @@ describe('rules', () => {
   it('caps the near-miss bonus', () => { expect(nearMissBonus(1)).toBe(COIN); expect(nearMissBonus(50)).toBe(COIN * 6); });
   it('validates challenge links', () => {
     expect(parseChallenge('?t=38000&n=Budi')).toEqual({ target: 38000, name: 'Budi' });
+    expect(parseChallenge('?t=38000&n=Budi&k=bekasi')!.city).toBe('bekasi'); expect(parseChallenge('?t=38000&k=<b>')!.city).toBeUndefined();
     expect(parseChallenge('?t=38000&n=<img src=x>')!.name).toBe('img srcx');
     for (const s of ['', '?t=abc', '?t=-5', '?t=99999999', '?t=1e5']) expect(parseChallenge(s)).toBeNull();
   });

@@ -1,0 +1,23 @@
+# covatom-board: the weekly city ranking of play.covatom.com games. No secrets; separate from covatom-pay on purpose.
+name = "covatom-board"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+account_id = "e4845ae23af74b101d574db4092f093d"
+
+[[durable_objects.bindings]]
+name = "BOARD"
+class_name = "Board"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Board"]
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1002"
+simple = { limit = 40, period = 60 }
+
+[vars]
+ORIGINS = "https://play.covatom.com,https://localhost,capacitor://localhost,http://localhost:5199,http://localhost:4200"

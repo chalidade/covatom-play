@@ -1,0 +1,28 @@
+# Deploys the covatom-board Worker (board/): the weekly city ranking. Uses the same CLOUDFLARE_API_TOKEN as deploy-pay.yml.
+name: Deploy board
+on:
+  push:
+    branches: [main]
+    paths: ['board/**', 'games/kabur-bang/src/kota.ts', '.github/workflows/deploy-board.yml']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    defaults:
+      run:
+        working-directory: board
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+      - name: Deploy
+        if: ${{ env.CF_TOKEN != '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler deploy

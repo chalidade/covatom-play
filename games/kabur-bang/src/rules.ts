@@ -143,13 +143,13 @@ export const magnetTime = (level: number) => 9 + level * 2.5;
 export interface Gift { cash?: number; item?: 'kopi' | 'karcis' }
 export const GIFTS: Gift[] = [{ cash: 1000 }, { item: 'kopi' }, { cash: 2500 }, { item: 'karcis' }, { cash: 4000 }, { item: 'kopi' }, { cash: 12000 }];
 export const rupiah = (n: number) => 'Rp' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-export interface Challenge { target: number; name: string }
-/** Reads ?t=38000&n=Budi. Anything odd is ignored. */
+export interface Challenge { target: number; name: string; city?: string }
+/** Reads ?t=38000&n=Budi&k=bekasi. Anything odd is ignored. */
 export function parseChallenge(search: string): Challenge | null {
   const q = new URLSearchParams(search), raw = q.get('t') ?? '';
   if (!/^\d{3,7}$/.test(raw)) return null;
   const target = Number(raw); if (target < 500 || target > 5_000_000) return null;
-  return { target, name: (q.get('n') ?? '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 16) };
+  const k = q.get('k') ?? ''; return { ...(/^[a-z]{3,20}$/.test(k) ? { city: k } : {}), target, name: (q.get('n') ?? '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 16) };
 }
 export type MissionKind = 'lots' | 'near' | 'coins' | 'reach' | 'saved';
 export interface Mission { kind: MissionKind; goal: number; reward: number }

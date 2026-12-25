@@ -49,3 +49,10 @@ Run **Kabur Bang (iOS)** with `check` to compile for the simulator. `upload` sen
 ## Assets
 
 People: Microsoft Rocketbox via ch-bas/rocketbox-threejs (MIT). Scans: Poly Haven and ambientCG (CC0). See `public/credits.html`.
+
+## Sharing and the city ranking
+
+- `src/kota.ts`: cities, their neighbourhoods, how the attendant speaks there, and seasonal lines (New Year, Ramadan, Lebaran, 17 August). Lines in regional languages deserve a check by a native speaker.
+- `src/board.ts` + `../../board/`: weekly ranking. Optional; the game never waits for it.
+- `src/clip.ts`: records the last lot as a 540x960 video on the phone. Off on weak phones, and it switches itself off when the frame rate drops.
+- `src/meme.ts`: the picture maker. `src/social.ts`: all the sheets for these.
