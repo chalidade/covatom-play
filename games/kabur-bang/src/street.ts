@@ -23,7 +23,7 @@ const PAINT = ['#b3131a', '#17181b', '#e8e6e0', '#1c479c', '#e2a40f', '#7f8890',
 type Item = [string, THREE.Matrix4];
 export class Street {
   lots: Lot[] = []; look: Look = 'siang'; sun = new THREE.DirectionalLight('#fff', 3); private hemi = new THREE.HemisphereLight('#dfeaff', '#6e6252', 0.6); private head = new THREE.SpotLight('#ffe9c4', 0, 26, 0.5, 0.6, 1.4); private lampLight = new THREE.PointLight('#ffd9a0', 0, 13, 1.6);
-  private sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>; private ground: { m: THREE.Object3D; step: number }[] = []; private parked: ParkedPart[][] = []; private treeMats: THREE.MeshBasicMaterial[] = []; private treeShadow: THREE.MeshBasicMaterial[] = []; private farEnd = 20; private traffic: { o: THREE.Object3D; v: number }[] = []; private mix = 1; private rain!: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>; private wet = 0; rainOn = false; private from: Look = 'siang'; private cursor = 14; private rng = mulberry(3); npcs: { p: Person; lot: Lot | null }[] = [];
+  private sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>; private ground: { m: THREE.Object3D; step: number }[] = []; private parked: ParkedPart[][] = []; private treeMats: THREE.MeshBasicMaterial[] = []; private treeShadow: THREE.MeshBasicMaterial[] = []; private farEnd = 20; private traffic: { o: THREE.Object3D; v: number }[] = []; private mix = 1; private rain!: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>; private wet = 0; rainOn = false; /** The road belongs to the friends: no traffic. */ closed = false; private from: Look = 'siang'; private cursor = 14; private rng = mulberry(3); npcs: { p: Person; lot: Lot | null }[] = [];
   constructor(private scene: THREE.Scene, private assets: Assets) {
     const A = assets, s = this.sun; s.castShadow = true; s.shadow.mapSize.set(2048, 2048); Object.assign(s.shadow.camera, { left: -13, right: 13, top: 17, bottom: -15, near: 1, far: 60 }); s.shadow.normalBias = 0.035; s.shadow.bias = -0.0004; s.shadow.radius = 2.2;
     scene.add(s, s.target, this.hemi, this.head, this.head.target, this.lampLight); scene.fog = new THREE.Fog('#c3d3e0', 26, 120);
@@ -86,7 +86,7 @@ export class Street {
     // parked motorbikes
     let z = z0 - 1.6; const hole = z0 - plan.length * (0.3 + r() * 0.3); while (z > z1 + 0.8) { if (Math.abs(z - hole) > 0.9 && r() > 0.12) { const o = new THREE.Object3D(); o.position.set(PARK_X + (r() - 0.5) * 0.18, 0, z); o.rotation.set(0, -Math.PI / 2 + (r() - 0.5) * 0.16, 0); o.rotation.z = 0.06; o.updateMatrix(); lot.parked.push({ type: Math.floor(r() * 3), m: o.matrix.clone(), color: new THREE.Color(PAINT[Math.floor(r() * PAINT.length)]) }); } z -= 0.92; }
     // right-hand side: trees, lamp posts, wires, bin
-    for (let k = z0 - (plan.n === 1 ? 7 : 2); k > z1 - GAP; k -= 11) { this.tree(g, 2.06, k, 7.2 + r() * 0.9, 0, r() < 0.5); }
+    for (let k = z0 - (plan.n === 1 ? 7 : 2); k > z1 - GAP && !this.closed; k -= 11) { this.tree(g, 2.06, k, 7.2 + r() * 0.9, 0, r() < 0.5); }
     for (let k = z0 - 7.5; k > z1; k -= 26) this.put(S, 'lampu', 2.42, k, -Math.PI / 2); this.put(S, 'tiang', 2.5, z1 - 1.5); this.put(S, 'sampah', 2.05, z0 - 4.6, -1.4); this.wires(g, z1 - 1.5, last ? last.z1 - 1.5 : 14);
     // exit
     const line = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.012, 0.32), A.mat('yellow')); line.position.set(0.05, 0.004, z1); line.receiveShadow = true; g.add(line); for (const x of [-1.72, 1.86]) this.put(S, 'cone', x, z1 + 0.1);
@@ -121,7 +121,7 @@ export class Street {
     for (const g of this.ground) g.m.position.z = g.m.userData.z + Math.round(z / g.step) * g.step;
     const a = SKY[this.from].sun, b = SKY[this.look].sun, k = this.mix, zz = Math.round((z - 7) * 4) / 4; this.sun.target.position.set(0, 0, zz); this.sun.position.set(THREE.MathUtils.lerp(a[0], b[0], k) * 2.4, THREE.MathUtils.lerp(a[1], b[1], k) * 2.4, zz + THREE.MathUtils.lerp(a[2], b[2], k) * 2.4); this.sky.position.set(0, 0, z);
     this.head.position.set(x, 0.95, z - 0.75); this.head.target.position.set(x, 0.2, z - 9); const near = this.lots.find((l) => l.z0 - 7.5 < z + 1) ?? this.lots[0]; if (near) this.lampLight.position.set(0.95, 5.4, near.z0 - 7.5);
-    for (const t of this.traffic) { t.o.position.z += t.v * dt; if (t.v > 0 && t.o.position.z > z + 22) t.o.position.z = z - 70 - this.rng() * 60; if (t.v < 0 && t.o.position.z < z - 95) t.o.position.z = z + 16 + this.rng() * 50; t.o.traverse((w) => { if (/^wheel/.test(w.name)) w.rotation.x += (Math.abs(t.v) * dt) / 0.275; }); }
+    for (const t of this.traffic) { t.o.visible = !this.closed; if (this.closed) continue; t.o.position.z += t.v * dt; if (t.v > 0 && t.o.position.z > z + 22) t.o.position.z = z - 70 - this.rng() * 60; if (t.v < 0 && t.o.position.z < z - 95) t.o.position.z = z + 16 + this.rng() * 50; t.o.traverse((w) => { if (/^wheel/.test(w.name)) w.rotation.x += (Math.abs(t.v) * dt) / 0.275; }); }
     for (const n of this.npcs) n.p.update(dt);
   }
 }

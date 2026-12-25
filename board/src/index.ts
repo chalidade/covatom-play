@@ -3,13 +3,16 @@
 //   GET  /v1/board?game=kabur-bang            cities, best players, last week's winner
 //   POST /v1/score {game,id,name,group,score,lots}  → {rank, total, me}
 //   POST /v1/leave {game,id}                  removes that player
+//   GET  /v1/room/CODE  (WebSocket)          a play-together room, see room.ts
 //
 // Stored per week: a random id made by the game, the nickname, the city and the best score. No IP address, no account.
 // Each week is its own table, dropped once it is two weeks old, so nothing builds up.
 import { DurableObject } from 'cloudflare:workers';
 import { isGroup } from '../../games/kabur-bang/src/kota';
+import type { Room } from './room'; import { CODE } from './room-core';
 import { type Entry, type Submission, ID, TOP, parse, total, weekEnds, weekOf } from './core';
-interface Env { BOARD: DurableObjectNamespace<Board>; LIMITER: RateLimit; ORIGINS: string }
+export { Room } from './room';
+export interface Env { BOARD: DurableObjectNamespace<Board>; ROOM: DurableObjectNamespace<Room>; LIMITER: RateLimit; ORIGINS: string }
 const GAMES: Record<string, (g: string) => boolean> = { 'kabur-bang': isGroup };
 interface City { id: string; total: number; players: number; top: Entry[] }
 export interface View { week: number; ends: number; cities: City[]; players: (Entry & { city: string })[]; champion: string | null }
@@ -50,6 +53,10 @@ export default {
     const out = (b: unknown, status = 200) => new Response(typeof b === 'string' ? b : JSON.stringify(b), { status, headers: h });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
     try {
+      if (u.pathname.startsWith('/v1/room/')) {
+        const code = u.pathname.slice(9); if (!CODE.test(code)) return out({ error: 'code' }, 404); if (!ok) return out({ error: 'origin' }, 403); if (req.headers.get('upgrade') !== 'websocket') return out({ error: 'websocket' }, 426);
+        if (!(await env.LIMITER.limit({ key: 'r' + (req.headers.get('cf-connecting-ip') ?? 'none') })).success) return out({ error: 'slow down' }, 429); return await env.ROOM.get(env.ROOM.idFromName('kabur-bang:' + code)).fetch(req);
+      }
       if (req.method === 'GET' && u.pathname === '/v1/board') {
         const game = u.searchParams.get('game') ?? ''; if (!Object.hasOwn(GAMES, game)) return out({ error: 'game' }, 404);
         if (cache?.game !== game || Date.now() - cache.at > 15000) cache = { game, at: Date.now(), body: JSON.stringify(await env.BOARD.get(env.BOARD.idFromName(game)).view()) }; return out(cache.body);

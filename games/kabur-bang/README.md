@@ -56,3 +56,7 @@ People: Microsoft Rocketbox via ch-bas/rocketbox-threejs (MIT). Scans: Poly Have
 - `src/board.ts` + `../../board/`: weekly ranking. Optional; the game never waits for it.
 - `src/clip.ts`: records the last lot as a 540x960 video on the phone. Off on weak phones, and it switches itself off when the frame rate drops.
 - `src/meme.ts`: the picture maker. `src/social.ts`: all the sheets for these.
+
+## Playing together (mabar)
+
+2 to 5 friends, one 90-second round on the same street (same seed). Most money saved wins; being caught costs Rp2.000 and a few seconds, nobody is out. `src/mabar.ts` (lobby, countdown, ranking, results), `src/room-link.ts` (WebSocket, reconnects), `src/friends.ts` (riders on the right-hand road), server in `../../board/src/room.ts`. Each phone runs its own attendants and reports its own money, so it is a game among friends, not a competition with prizes. `dev/duo.py` plays a round with two real browsers.

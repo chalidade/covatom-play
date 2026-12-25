@@ -72,6 +72,8 @@ export class Watcher {
   }
   /** Something made a noise: he turns around right away. */
   alert() { if (this.state !== 'look') { this.state = 'tell'; this.bluff = false; this.dur = this.t = 0.32; } }
+  /** Someone honked: he will turn around, with the usual warning. */
+  poke() { if (this.state === 'away') { this.state = 'tell'; this.bluff = false; this.dur = this.t = this.tellTime; } }
   /** He believed the act, or got a coffee: busy for `s` seconds. */
   fool(s: number) { this.state = 'away'; this.bluff = false; this.dur = this.t = s; }
   /** A bad act makes him stare longer. */
@@ -79,6 +81,8 @@ export class Watcher {
   sees(speed: number) { return this.state === 'look' && this.lookFor > DRIVE.grace && speed > DRIVE.caughtSpeed; }
 }
 export const RAIN_BRAKE = 0.6;
+/** What being caught costs in a play-together round, where nobody is out. */
+export const FEE = 2000;
 export function drive(v: number, gas: boolean, dt: number, grip = 1, pull = 1): number {
   return gas ? Math.min(DRIVE.vmax, v + DRIVE.accel * pull * (1 - (v / DRIVE.vmax) * 0.55) * dt) : Math.max(0, v - DRIVE.brake * grip * dt);
 }

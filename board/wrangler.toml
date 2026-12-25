@@ -1,4 +1,4 @@
-# covatom-board: the weekly city ranking of play.covatom.com games. No secrets; separate from covatom-pay on purpose.
+# covatom-board: the weekly city ranking and play-together rooms of play.covatom.com games. No secrets; separate from covatom-pay on purpose.
 name = "covatom-board"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
@@ -10,9 +10,17 @@ account_id = "e4845ae23af74b101d574db4092f093d"
 name = "BOARD"
 class_name = "Board"
 
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Board"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Room"]
 
 [[ratelimits]]
 name = "LIMITER"
