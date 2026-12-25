@@ -23,6 +23,7 @@ button.plain { background: #e6edfa; color: var(--ink); } button:disabled { opaci
 ul { list-style: none; margin: 0; padding: 0; } li { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
 li > div { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; } li b { font: 700 18px ui-monospace, Menlo, Consolas, monospace; } li small { display: block; color: var(--dim); font-size: 14px; } li.off b { text-decoration: line-through; color: var(--dim); }
 li button { min-height: 44px; padding: 6px 14px; }
+@media (max-width: 520px) { li > div { flex-basis: 100%; } }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -41,8 +42,8 @@ __TEST__
     <label>Kode<input id="code" maxlength="24" placeholder="Contoh: GURUHEBAT" autocomplete="off" autocapitalize="characters"><small>4 sampai 24 huruf dan angka. Kosongkan untuk kode acak yang tidak bisa ditebak.</small></label>
     <div class="two"><label>Gratis selama<select id="unit"><option value="1">Hari</option><option value="30">Bulan (30 hari)</option><option value="0">Selamanya</option></select></label>
       <label id="numl">Berapa<input id="num" type="number" min="1" max="3650" value="7" required></label></div>
-    <div class="two"><label>Paling banyak dipakai berapa HP<input id="max" type="number" min="1" max="100000" value="50" required></label>
-      <label>Terakhir bisa dimasukkan<input id="last" type="date"></label></div>
+    <div class="two"><label>Batas jumlah HP<input id="max" type="number" min="1" max="100000" value="50" required></label>
+      <label>Batas tanggal (boleh kosong)<input id="last" type="date"></label></div>
     <label>Catatan untuk diri sendiri<input id="note" maxlength="80" placeholder="Contoh: lomba SD Melati"></label>
     <button>Buat voucher</button>
   </form>
