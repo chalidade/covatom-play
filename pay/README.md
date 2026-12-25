@@ -55,10 +55,11 @@ The purchase is saved in the browser and checked against a signed token, so it s
 
 Products that are not games on the portal (today: Covatom Math) are in **`pay/products.json`**. The `pay` block is the same as in `games.json`. `site` is where buyers go back to. With `vouchers: true` the product also takes vouchers: codes you hand out that open it for free, for some days or forever.
 
-- **Making vouchers:** open `/admin` on the Worker. It needs the secret `ADMIN_PASSWORD` (`npx wrangler secret put ADMIN_PASSWORD`, at least 8 characters, better long).
+- **Making vouchers, and managing licences** (find by code or BorderPay reference, turn off, empty the device list): open `/admin` on the Worker. It needs the secret `ADMIN_PASSWORD` (`npx wrangler secret put ADMIN_PASSWORD`, at least 8 characters, better long).
 - **Free days** count from the moment a device enters the code. Entering it again does not start them over and takes no second place.
 - **Turning a voucher off** also locks devices that used it, the next time they ask `/v1/check`.
 - `POST /v1/license {game, key, device}` takes licences and vouchers. `device` is a random id the browser makes (16 to 40 of `0-9a-z`). A voucher answers `{voucher: true, code, until}`, where `until` is null for forever. It gives no token, because the SDK reads every token as bought for good.
+- `POST /v1/borderpay/create {game, device}`: with `device`, the buyer's own device takes the first place of the licence, so `maxDevices` counts it too.
 - `POST /v1/check {game, key, device}` answers `{status: 'ok' | 'revoked' | 'expired' | 'unknown', until}` and takes no place. Treat `unknown` as no news, not as a refusal.
 
 Vouchers live in a Durable Object (`src/vouchers.ts`), so a limit holds even when many people enter a code at once.
@@ -93,6 +94,6 @@ Each game's return URL is `play.covatom.com/<slug>/`. Other origins allowed to c
 
 ## Support
 
-- Revoke a code: edit the KV entry `lic:CV-…` (`npx wrangler kv key get --binding LICENSES --remote "lic:CV-…"`) and set `"revoked": true`.
+- Revoke a code: `/admin` for products with vouchers. For games, edit the KV entry `lic:CV-…` (`npx wrangler kv key get --binding LICENSES --remote "lic:CV-…"`) and set `"revoked": true`.
 - Change device limits: set `maxDevices` per game in `games.json` (default 5).
 - Gumroad refunds stop working by themselves the next time the key is activated.

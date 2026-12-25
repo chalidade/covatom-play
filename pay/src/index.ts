@@ -14,7 +14,8 @@
 //                                         /v1/borderpay/status, which then returns only {status, donation}
 //   POST /v1/check         {game, key, device}  is a code this device entered before still good? → {status, until?}
 //   GET  /admin                           the owner's page for making vouchers
-//   POST /v1/admin/vouchers {game, act}   list, create, on, off (Authorization: Bearer <admin password>)
+//   POST /v1/admin/vouchers {game, act}   list, create, on, off, license_on, license_off, license_reset
+//                                         (Authorization: Bearer <admin password>)
 //
 // Products that are not games on play.covatom.com (their own site, no portal page) are in ../products.json.
 //
@@ -120,6 +121,8 @@ interface PaymentRecord {
   created: number;
   code?: string;
   method?: string;
+  /** The buyer's own device, when the site sent it: it takes the first place of the licence. */
+  device?: string;
 }
 
 interface LicenseRecord {
@@ -131,6 +134,13 @@ interface LicenseRecord {
   devices?: string[];
   created: number;
   revoked?: boolean;
+}
+
+/** What the owner's list shows without reading every licence. */
+type LicenseMeta = Pick<LicenseRecord, 'game' | 'ref' | 'uses' | 'created' | 'revoked'>;
+async function putLicense(env: Env, code: string, rec: LicenseRecord): Promise<void> {
+  const metadata: LicenseMeta = { game: rec.game, ref: rec.ref, uses: rec.uses, created: rec.created, revoked: rec.revoked };
+  await env.LICENSES.put(`lic:${code}`, JSON.stringify(rec), { metadata });
 }
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
@@ -228,7 +238,7 @@ async function redeem(req: Request, env: Env): Promise<Response> {
     if (!rec || rec.revoked || (rec.game ?? 'neon-blocks') !== g.slug) return json(req, env, { error: 'invalid' }, 404);
     if (!device || !rec.devices?.includes(device)) {
       if (rec.uses >= maxDevices(g.pay)) return json(req, env, { error: 'too_many_devices' }, 403);
-      await env.LICENSES.put(`lic:${code}`, JSON.stringify({ ...rec, uses: rec.uses + 1, ...(device ? { devices: [...(rec.devices ?? []), device] } : {}) }));
+      await putLicense(env, code, { ...rec, uses: rec.uses + 1, ...(device ? { devices: [...(rec.devices ?? []), device] } : {}) });
     }
     return json(req, env, { token: await issue(env, g.slug, 'borderpay', code), code });
   }
@@ -279,6 +289,23 @@ async function adminOk(req: Request, env: Env): Promise<boolean> {
   return !!got && !!want && tokenOk(await sha256Hex(got), want);
 }
 
+/** Every licence sold for one product, newest first. The list may lag a minute behind (KV). */
+async function listLicenses(env: Env, game: string) {
+  const out: { code: string; ref: string; uses: number; created: number; off: boolean }[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 10; page++) {
+    const r = await env.LICENSES.list<LicenseMeta>({ prefix: 'lic:', cursor });
+    for (const k of r.keys) {
+      // Licences from before the list existed have no metadata.
+      const m = k.metadata ?? (await env.LICENSES.get<LicenseRecord>(k.name, 'json'));
+      if (m && (m.game ?? 'neon-blocks') === game) out.push({ code: k.name.slice(4), ref: m.ref, uses: m.uses, created: m.created, off: !!m.revoked });
+    }
+    if (r.list_complete) break;
+    cursor = r.cursor;
+  }
+  return out.sort((a, b) => b.created - a.created);
+}
+
 /** Only called from /admin on this same origin, so it sends no CORS headers. */
 async function admin(req: Request, env: Env): Promise<Response> {
   const say = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: JSON_HEADERS });
@@ -296,7 +323,14 @@ async function admin(req: Request, env: Env): Promise<Response> {
     return say({ ok: true, code: n.code });
   }
   if (b.act === 'on' || b.act === 'off') return (await db.turn(g.slug, String(b.code), b.act === 'off')) ? say({ ok: true }) : say({ error: 'not_found' }, 404);
-  if (b.act === 'list') return say({ vouchers: await db.list(g.slug) });
+  if (b.act === 'list') return say({ vouchers: await db.list(g.slug), licenses: await listLicenses(env, g.slug), maxDevices: maxDevices(g.pay) });
+  if (b.act === 'license_on' || b.act === 'license_off' || b.act === 'license_reset') {
+    const code = normaliseCode(String(b.code)), rec = code ? await env.LICENSES.get<LicenseRecord>(`lic:${code}`, 'json') : null;
+    if (!code || !rec || (rec.game ?? 'neon-blocks') !== g.slug) return say({ error: 'not_found' }, 404);
+    const next: LicenseRecord = b.act === 'license_reset' ? { ...rec, uses: 0, devices: [] } : { ...rec, revoked: b.act === 'license_off' };
+    await putLicense(env, code, next);
+    return say({ license: { code, ref: next.ref, uses: next.uses, created: next.created, off: !!next.revoked } });
+  }
   return say({ error: 'invalid' }, 400);
 }
 
@@ -324,7 +358,7 @@ async function bp<T>(env: Env, path: string, init?: RequestInit): Promise<{ stat
 async function createPayment(req: Request, env: Env): Promise<Response> {
   if (!canPay(env)) return json(req, env, { error: 'not_configured' }, 503);
   if (await limited(env, `create:${ip(req)}`)) return json(req, env, { error: 'too_many_requests' }, 429);
-  const body = await readJson<{ game?: unknown }>(req);
+  const body = await readJson<{ game?: unknown; device?: unknown }>(req);
   const g = GAMES.get(typeof body?.game === 'string' ? body.game : 'neon-blocks');
   if (!g) return json(req, env, { error: 'unknown_game' }, 404);
   const amount = g.pay.priceIdr;
@@ -335,7 +369,8 @@ async function createPayment(req: Request, env: Env): Promise<Response> {
   const origin = req.headers.get('origin') ?? '';
   const returnUrl = g.site ? new URL('/', originAllowed(origin, allowedOrigins(env)) ? origin : g.site) : new URL(`/${g.slug}/`, env.SITE);
   returnUrl.searchParams.set('bp', reference);
-  const rec: PaymentRecord = { game: g.slug, status: 'pending', amount, created: Date.now() };
+  const device = typeof body?.device === 'string' && DEVICE.test(body.device) ? body.device : undefined;
+  const rec: PaymentRecord = { game: g.slug, status: 'pending', amount, created: Date.now(), device };
   // Kept 30 days: long enough for a virtual account to be paid and the buyer to come back.
   await env.LICENSES.put(`bp:${reference}`, JSON.stringify(rec), { expirationTtl: 30 * 86400 });
 
@@ -416,7 +451,7 @@ async function refresh(env: Env, reference: string): Promise<PaymentRecord | nul
   if (borderpayPaid(r.data, reference, rec.amount)) {
     const code = await licenseCodeFor(reference, codeSecret(env));
     const lic = await env.LICENSES.get<LicenseRecord>(`lic:${code}`, 'json');
-    if (!lic) await env.LICENSES.put(`lic:${code}`, JSON.stringify({ game: rec.game, src: 'borderpay', ref: reference, uses: 0, created: Date.now() } satisfies LicenseRecord));
+    if (!lic) await putLicense(env, code, { game: rec.game, src: 'borderpay', ref: reference, uses: rec.device ? 1 : 0, ...(rec.device ? { devices: [rec.device] } : {}), created: Date.now() });
     const paid: PaymentRecord = { ...rec, status: 'paid', code, method: typeof r.data.method === 'string' ? r.data.method.slice(0, 30) : undefined };
     await env.LICENSES.put(`bp:${reference}`, JSON.stringify(paid));
     return paid;

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Voucher Covatom</title>
+<title>Lisensi dan voucher Covatom</title>
 <style>
 :root { --ink: #0e1a33; --dim: #55617a; --line: #d5deec; --blue: #1f5fe0; --bad: #b3261e; }
 * { box-sizing: border-box; }
@@ -19,7 +19,7 @@ input, select { width: 100%; min-height: 46px; padding: 8px 12px; border: 1px so
 button { min-height: 46px; padding: 8px 18px; border: 0; border-radius: 10px; background: var(--blue); color: #fff; font: 600 16px system-ui; cursor: pointer; }
 button.plain { background: #e6edfa; color: var(--ink); } button:disabled { opacity: .5; }
 :focus-visible { outline: 3px solid #ffc21a; outline-offset: 2px; }
-[role=status] { min-height: 24px; margin: 12px 0 0; font-weight: 600; color: var(--ink); } [role=status].bad { color: var(--bad); }
+[role=status] { min-height: 24px; margin: 12px 0 0; position: sticky; top: 0; padding: 4px 0; background: #f3f7ff; font-weight: 600; color: var(--ink); } [role=status].bad { color: var(--bad); }
 ul { list-style: none; margin: 0; padding: 0; } li { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
 li > div { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; } li b { font: 700 18px ui-monospace, Menlo, Consolas, monospace; } li small { display: block; color: var(--dim); font-size: 14px; } li.off b { text-decoration: line-through; color: var(--dim); }
 li button { min-height: 44px; padding: 6px 14px; }
@@ -29,16 +29,22 @@ li button { min-height: 44px; padding: 6px 14px; }
 </head>
 <body>
 <main>
-<h1>Voucher</h1>
+<h1>Lisensi dan voucher</h1>
 __TEST__
 <form id="in">
   <label>Kata sandi<input id="pw" type="password" autocomplete="current-password" required minlength="8"></label>
   <button>Masuk</button>
 </form>
 <div id="app" hidden>
-  <p>Orang memasukkan kode ini di Profil, menu "Punya kode?".</p>
+  <label>Aplikasi<select id="game">__GAMES__</select></label>
+  <p id="msg" role="status"></p>
+  <h2>Lisensi terjual <span id="sold"></span></h2>
+  <p>Lisensi baru muncul di sini paling lambat satu menit setelah lunas.</p>
+  <label>Cari<input id="find" placeholder="Kode CV- atau Reference dari BorderPay" autocomplete="off"></label>
+  <ul id="lics"></ul>
+  <h2>Buat voucher</h2>
+  <p>Orang memasukkan kodenya di Profil, menu "Punya kode?".</p>
   <form id="new">
-    <label>Aplikasi<select id="game">__GAMES__</select></label>
     <label>Kode<input id="code" maxlength="24" placeholder="Contoh: GURUHEBAT" autocomplete="off" autocapitalize="characters"><small>4 sampai 24 huruf dan angka. Kosongkan untuk kode acak yang tidak bisa ditebak.</small></label>
     <div class="two"><label>Gratis selama<select id="unit"><option value="1">Hari</option><option value="30">Bulan (30 hari)</option><option value="0">Selamanya</option></select></label>
       <label id="numl">Berapa<input id="num" type="number" min="1" max="3650" value="7" required></label></div>
@@ -47,7 +53,6 @@ __TEST__
     <label>Catatan untuk diri sendiri<input id="note" maxlength="80" placeholder="Contoh: lomba SD Melati"></label>
     <button>Buat voucher</button>
   </form>
-  <p id="msg" role="status"></p>
   <h2>Voucher yang sudah dibuat</h2>
   <ul id="list"></ul>
 </div>
@@ -68,8 +73,31 @@ async function ask(body) {
 const date = (ms) => new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 const span = (d) => (d === null ? 'selamanya' : d % 30 ? d + ' hari' : d / 30 + ' bulan');
 const tell = (t, bad) => { $('msg').textContent = t; $('msg').className = bad ? 'bad' : ''; };
+const btn = (text, name, f) => {
+  const b = Object.assign(document.createElement('button'), { type: 'button', className: 'plain', textContent: text });
+  b.setAttribute('aria-label', text + ' ' + name);
+  b.onclick = async () => { b.disabled = true; try { await f(); } catch (e) { tell(e.message, true); } finally { b.disabled = false; } };
+  return b;
+};
+let lics = [], most = 0;
+/** The server's list lags a little, so a change is shown from its own answer. */
+async function change(act, code, said) { const { license } = await ask({ act, code }); lics = lics.map((l) => (l.code === code ? license : l)); showLics(); tell(said); }
+function showLics() {
+  const q = $('find').value.trim().toLowerCase(), some = lics.filter((l) => !q || l.code.toLowerCase().includes(q) || l.ref.includes(q));
+  $('sold').textContent = '(' + lics.length + ')';
+  $('lics').replaceChildren(...(some.length ? some.slice(0, 100).map((l) => {
+    const li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small');
+    b.textContent = l.code; li.className = l.off ? 'off' : '';
+    s.textContent = ['Dibeli ' + date(l.created), 'dipakai ' + l.uses + ' dari ' + most + ' HP', l.off && 'dimatikan', 'Reference ' + l.ref].filter(Boolean).join(', ');
+    d.append(b, s);
+    li.append(d, btn('Kosongkan HP', l.code, () => confirm('Kosongkan daftar HP? Kodenya bisa dimasukkan di ' + most + ' HP lagi. HP yang sekarang tetap terbuka.') && change('license_reset', l.code, 'Daftar HP untuk ' + l.code + ' dikosongkan.')),
+      btn(l.off ? 'Nyalakan' : 'Matikan', l.code, () => (l.off || confirm('Matikan lisensi ini? Pembelinya kembali ke versi gratis.')) && change(l.off ? 'license_on' : 'license_off', l.code, l.off ? 'Lisensi ' + l.code + ' menyala lagi.' : 'Lisensi ' + l.code + ' dimatikan. HP-nya terkunci paling lambat sehari setelah tersambung internet.')));
+    return li;
+  }) : [Object.assign(document.createElement('li'), { textContent: q ? 'Tidak ketemu.' : 'Belum ada lisensi terjual.' })]));
+}
 async function list() {
-  const { vouchers } = await ask({ act: 'list' });
+  const { vouchers, licenses, maxDevices } = await ask({ act: 'list' });
+  lics = licenses; most = maxDevices; showLics();
   $('list').replaceChildren(...(vouchers.length ? vouchers.map((v) => {
     const li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small'), t = document.createElement('button'), c = document.createElement('button');
     b.textContent = v.code; li.className = v.off ? 'off' : '';
@@ -87,6 +115,7 @@ async function enter() {
   try { await list(); $('in').hidden = true; $('app').hidden = false; try { sessionStorage.setItem('pw', pw); } catch {} } catch (e) { try { sessionStorage.removeItem('pw'); } catch {} $('err').textContent = e.message; }
 }
 $('in').onsubmit = (e) => { e.preventDefault(); pw = $('pw').value; void enter(); };
+$('find').oninput = showLics;
 $('unit').onchange = () => { const f = $('unit').value === '0'; $('numl').hidden = f; $('num').disabled = f; $('num').value = $('unit').value === '30' ? 1 : 7; };
 $('game').onchange = () => void list().catch((e) => tell(e.message, true));
 $('new').onsubmit = async (e) => {
