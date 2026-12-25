@@ -14,7 +14,7 @@ const SCAN: Record<string, [string, number, string, number?]> = {
   t_plas: ['plas', 2.4, '#efe6d2'], t_brick: ['brick', 1.7, '#ffffff'], t_conc: ['conc', 2.2, '#c9c5bb'], t_worn: ['worn', 2.4, '#ffffff'], t_zinc: ['zinc', 1.4, '#ffffff'], t_rust: ['rust', 1.6, '#d8b8a4'],
   t_shut: ['shut', 1.3, '#b9c0c2'], t_tile: ['tile', 1.2, '#f2eee4'], t_wood: ['wood', 1.4, '#c9a98a'], t_roof: ['roof', 1.8, '#ffffff'], pave: ['pave', 1.55, '#d6d3cc'], road: ['road', 5, '#b9b9bd'],
 };
-const PICS = ['shelf', 'sachet', 's_mart', 's_warung', 's_kafe', 's_atm', 's_gratis', 's_pasar', 's_screen', 's_ruko0', 's_ruko1', 's_ruko2', 's_ruko3', 's_ruko4'];
+const PICS = ['shelf', 'sachet', 's_mart', 's_warung', 's_kafe', 's_atm', 's_gratis', 's_pasar', 's_screen', 's_bakso', 's_karcis', 's_ruko0', 's_ruko1', 's_ruko2', 's_ruko3', 's_ruko4'];
 const LIT: Record<string, number> = { s_mart: 0.55, s_atm: 0.6, s_screen: 0.9, s_kafe: 0.35, shelf: 0.28 };
 
 interface Part { mat: THREE.Material; pos: number[]; nor: number[]; uv: number[]; idx: number[] }

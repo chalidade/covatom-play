@@ -2,7 +2,7 @@
 const mtof = (m: number) => 440 * 2 ** ((m - 69) / 12);
 class Audio {
   private ctx: AudioContext | null = null; private master!: GainNode; private music!: GainNode; private lp!: BiquadFilterNode; private noise!: AudioBuffer; private eng!: { o: OscillatorNode; o2: OscillatorNode; am: OscillatorNode; g: GainNode; f: BiquadFilterNode }; private amb!: GainNode;
-  private step = 0; private next = 0; private playing = false; private held = false; enabled = true; musicOn = true;
+  private pos = 0; private next = 0; private playing = false; private held = false; enabled = true; musicOn = true; bpm = 138;
   unlock(): void {
     if (this.ctx) { if (this.ctx.state !== 'running') void this.ctx.resume(); return; }
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext; if (!AC) return; const c = (this.ctx = new AC());
@@ -27,17 +27,24 @@ class Audio {
   clang(): void { [1, 1.51, 2.3, 3.1].forEach((k) => this.tone('square', 640 * k, 600 * k, 0.35, 0.04)); this.hiss('highpass', 3000, 1, 0.25, 0.12); }
   horn(): void { for (const f of [430, 540]) this.tone('square', f, f, 0.22, 0.05); }
   click(): void { this.tone('triangle', 900, 700, 0.05, 0.08); }
+  rain(on: boolean): void { if (this.ctx) this.amb.gain.setTargetAtTime(on ? 0.2 : 0.035, this.ctx.currentTime, 0.6); }
+  whoosh(): void { this.hiss('bandpass', 900, 1.2, 0.16, 0.1); }
+  thud(): void { this.tone('sine', 150, 50, 0.18, 0.5); this.hiss('lowpass', 900, 0.8, 0.2, 0.35); }
+  power(): void { [0, 7, 12, 19].forEach((s, i) => this.tone('square', 523 * 2 ** (s / 12), 523 * 2 ** (s / 12), 0.13, 0.05, i * 0.055)); }
+  good(): void { this.tone('triangle', 784, 784, 0.1, 0.16); this.tone('triangle', 1175, 1175, 0.2, 0.16, 0.08); }
+  bad(): void { this.tone('sawtooth', 220, 150, 0.25, 0.1); }
+  step(): void { this.hiss('lowpass', 500, 1, 0.06, 0.16); }
   siren(): void { for (let i = 0; i < 4; i++) this.tone('sine', i % 2 ? 960 : 720, i % 2 ? 960 : 720, 0.22, 0.09, i * 0.23); }
-  startMusic(): void { this.playing = true; this.held = false; this.step = 0; if (this.ctx) this.next = this.ctx.currentTime + 0.05; }
+  startMusic(): void { this.playing = true; this.held = false; this.pos = 0; if (this.ctx) this.next = this.ctx.currentTime + 0.05; }
   stopMusic(): void { this.playing = false; }
   /** The music dips on the warning and stops dead while he is looking. */
   hold(level: 0 | 1 | 2): void { if (!this.ctx) return; const t = this.ctx.currentTime; this.held = level === 2; this.lp.frequency.setTargetAtTime(level === 0 ? 9000 : level === 1 ? 600 : 200, t, 0.05); this.music.gain.setTargetAtTime(level === 2 || !this.musicOn ? 0 : 0.34, t, level === 2 ? 0.03 : 0.05); }
   /** Call every frame: schedules a few steps ahead. 16 steps per bar at 138 BPM. */
   tick(): void {
-    const c = this.ctx; if (!c || !this.playing || !this.musicOn || c.state !== 'running') return; const S = 60 / 138 / 4; if (this.next < c.currentTime) this.next = c.currentTime + 0.02;
+    const c = this.ctx; if (!c || !this.playing || !this.musicOn || c.state !== 'running') return; const S = 60 / this.bpm / 4; if (this.next < c.currentTime) this.next = c.currentTime + 0.02;
     while (this.next < c.currentTime + 0.12) {
       if (!this.held) {
-        const at = this.next - c.currentTime, s = this.step % 16, bar = Math.floor(this.step / 16) % 8, d = this.lp, root = [45, 45, 50, 45, 52, 50, 45, 52][bar]!;
+        const at = this.next - c.currentTime, s = this.pos % 16, bar = Math.floor(this.pos / 16) % 8, d = this.lp, root = [45, 45, 50, 45, 52, 50, 45, 52][bar]!;
         if ([0, 6, 8, 14].includes(s)) this.tone('sine', 128, 46, 0.16, 0.7, at, d); // tung
         if ([3, 5, 10, 11, 13].includes(s)) { this.tone('sine', s === 13 ? 470 : 390, 300, 0.07, 0.38, at, d); this.hiss('bandpass', 1500, 3, 0.03, 0.18, at, d); } // tak
         if ([4, 12].includes(s)) { this.hiss('highpass', 1700, 0.8, 0.13, 0.32, at, d); this.tone('triangle', 210, 140, 0.09, 0.25, at, d); }
@@ -47,7 +54,7 @@ class Audio {
         const M: (number | 0)[][] = [[69, 0, 0, 72, 0, 71, 69, 0, 76, 0, 0, 74, 72, 0, 71, 0], [69, 0, 0, 0, 0, 64, 67, 0, 69, 0, 0, 0, 0, 0, 0, 0], [74, 0, 0, 77, 0, 76, 74, 0, 72, 0, 0, 74, 0, 0, 72, 0], [71, 0, 72, 0, 69, 0, 0, 0, 0, 0, 64, 0, 67, 0, 68, 0], [76, 0, 0, 74, 0, 76, 80, 0, 76, 0, 0, 74, 72, 0, 71, 0], [74, 0, 72, 0, 74, 0, 77, 0, 76, 0, 74, 0, 72, 0, 71, 0], [72, 0, 0, 71, 0, 69, 67, 0, 69, 0, 0, 0, 0, 0, 0, 0], [68, 0, 71, 0, 74, 0, 76, 0, 0, 0, 80, 0, 76, 0, 0, 0]];
         const n = M[bar]![s]!; if (n) { this.tone('triangle', mtof(n + 12) * 0.985, mtof(n + 12), 0.19, 0.2, at, d); this.tone('sine', mtof(n + 24), mtof(n + 24), 0.12, 0.05, at, d); }
       }
-      this.step++; this.next += S;
+      this.pos++; this.next += S;
     }
   }
 }

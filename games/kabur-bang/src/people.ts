@@ -26,7 +26,7 @@ export class Person {
   private blinkAt = 1 + Math.random() * 3; private clock = Math.random() * 10; mood = 0; talk = 0;
   look: THREE.Vector3 | null = null; private lookW = 0;
   constructor(assets: Assets, public name: string) {
-    this.root = assets.clonePerson(name); const sex = /siti|npc1/.test(name) && assets.clips.female.length ? 'female' : 'male';
+    this.root = assets.clonePerson(name); const sex = /siti|npc1|emak|caca/.test(name) && assets.clips.female.length ? 'female' : 'male';
     this.root.traverse((o) => {
       if (o instanceof THREE.Bone) this.bones.set(o.name.replace(/^Bip01_?/, ''), o);
       if (o instanceof THREE.SkinnedMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.morphTargetDictionary && Object.keys(o.morphTargetDictionary).length) this.faces.push({ mesh: o, dict: o.morphTargetDictionary }); const m = o.material as THREE.MeshStandardMaterial; m.envMapIntensity = 0.9; }

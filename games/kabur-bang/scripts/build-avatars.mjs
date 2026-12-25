@@ -9,6 +9,7 @@ import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions';
 import { meshopt, prune, resample, dedup } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { readFileSync, statSync } from 'node:fs';
+import sharp from 'sharp';
 const SRC = process.argv[2], OUT = new URL('../public/a/', import.meta.url).pathname, TEX = new URL('../assets-src/', import.meta.url).pathname;
 await MeshoptDecoder.ready; await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
@@ -16,7 +17,8 @@ const KEEP = ['AK_01_BrowDownLeft', 'AK_02_BrowDownRight', 'AK_09_EyeBlinkLeft',
 const LIST = {
   kang1: { from: 'Wood_Male_01', vest: 'parkir' }, kang2: { from: 'Male_Adult_10', vest: 'parkir' }, kang3: { from: 'Male_Adult_09', vest: 'parkir2' },
   satgas: { from: 'Police_Male_01', vest: 'satgas', drop: /pistol|equipment/ },
-  udin: { from: 'Male_Adult_17' }, siti: { from: 'Female_Adult_06' }, kantor: { from: 'Male_Adult_08' }, npc1: { from: 'Business_Female_01' }, npc2: { from: 'Male_Adult_01' },
+  udin: { from: 'Male_Adult_17' }, siti: { from: 'Female_Adult_06' }, kantor: { from: 'Male_Adult_08' }, emak: { from: 'Female_Adult_10', cloth: [150, 52, 84] }, ojol: { from: 'Male_Adult_12', vest: 'ojol' }, pakrt: { from: 'Male_Adult_14' }, caca: { from: 'Female_Adult_12' },
+  npc1: { from: 'Business_Female_01' }, npc2: { from: 'Male_Adult_01' },
 };
 const only = process.argv.slice(3);
 for (const [name, o] of Object.entries(LIST)) {
@@ -32,6 +34,11 @@ for (const [name, o] of Object.entries(LIST)) {
     if (names.length) { m.setExtras({ targetNames: keep.map((i) => names[i].replace(/^AK_\d+_/, '')) }); m.setWeights(keep.map(() => 0)); }
   }
   for (const n of root.listNodes()) if (n.getWeights().length) n.setWeights([]);
+  if (o.cloth) for (const t of root.listTextures()) if (/_color$/.test(t.getName())) { // repaint the black cloth, leave skin alone
+    const { data, info } = await sharp(t.getImage()).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    for (let i = 0; i < data.length; i += 4) { const r = data[i], g = data[i + 1], b = data[i + 2], l = (r + g + b) / 3, k = Math.max(0, Math.min(1, (70 - l) / 25)) * (r - b > 22 ? 0 : 1), m = 0.72 + l / 60; for (let c = 0; c < 3; c++) data[i + c] = Math.min(255, data[i + c] * (1 - k) + o.cloth[c] * m * k); }
+    t.setImage(new Uint8Array(await sharp(data, { raw: info }).webp({ quality: 84 }).toBuffer()));
+  }
   if (o.vest) {
     const mesh = root.listMeshes().find((m) => m.listPrimitives().some((p) => /_body$/.test(p.getMaterial().getName())));
     const body = mesh.listPrimitives().find((p) => /_body$/.test(p.getMaterial().getName()));

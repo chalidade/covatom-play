@@ -71,3 +71,7 @@ for i, p in enumerate(('/tmp/tree1.png', '/tmp/tree2.png')):
         rgb = np.where(al > .5, a[..., :3], np.clip(blur, 0, 255)); Image.fromarray(np.dstack([rgb, a[..., 3]]).astype(np.uint8)).resize((512, 512), Image.LANCZOS).save(f'{O}/tree{i}.webp', quality=80, method=6)
 def s7(im, d): d.rectangle([0, 0, 1024, 14], fill='#c31a1a'); d.text((512, 72), 'PASAR KAGET', font=F(92), fill='#c31a1a', anchor='mm'); d.text((512, 148), 'SAYUR  ·  BUAH  ·  BUMBU', font=F(34), fill='#1b3f8f', anchor='mm'); grime(im)
 sign('s_pasar', 1024, 192, '#f3efe0', s7)
+def s8(im, d): d.text((256, 50), 'BAKSO', font=F(88), fill='#fff', anchor='mm'); d.text((256, 108), 'PAK KUMIS', font=F(26), fill='#ffd21a', anchor='mm')
+sign('s_bakso', 512, 128, '#b31217', s8)
+def s9(im, d): d.rectangle([10, 10, 374, 214], outline='#15161a', width=5); d.text((192, 60), 'KARCIS', font=F(62), fill='#15161a', anchor='mm'); d.text((192, 122), 'RESMI', font=F(48), fill='#b31217', anchor='mm'); d.text((192, 180), 'SUDAH BAYAR', font=F(30), fill='#15161a', anchor='mm')
+sign('s_karcis', 384, 224, '#ffd21a', s9)

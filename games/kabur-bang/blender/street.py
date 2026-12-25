@@ -98,7 +98,37 @@ def kucing():
     node('body',b,(0,0,0),r); node('tail',[tube([(0,.18,.22),(0,.27,.24),(0,.33,.32),(0,.34,.42)],lambda t:.017-.006*t,C,k=8)],(0,.18,.22),r)
     for i,(x,y) in enumerate(((.034,-.12),(-.034,-.12),(.036,.13),(-.036,.13))): node(f'leg{i}',[tube([(x,y,.20),(x,y+.01,.11),(x,y-.004,.02)],lambda t:.024-.012*t,C,k=8),ball(1,(x,y-.012,.012),'cream',(.016,.024,.012),u=10,v=6)],(x,y,.19),r)
 MATS.update({k:('#ffffff',.6,0,0) for k in ('t_plas','t_brick','t_conc','t_worn','t_zinc','t_rust','t_shut','t_tile','t_wood','t_roof','shelf','sachet','s_mart','s_warung','s_kafe','s_atm','s_gratis','s_iklan','s_pasar','s_screen','s_ruko0','s_ruko1','s_ruko2','s_ruko3','s_ruko4')})
-ST=dict(mart=mart,warung=warung,atm=atm,kafe=kafe,pasar=pasar,tembok=tembok,tiang=tiang,lampu=lampu,rambu=rambu,cone=cone,papan=papan,coin=coin,sampah=sampah,troli=troli,**{f'ruko{i}':(lambda i=i:ruko(i)) for i in range(5)})
+def palang(): return [box((1.0,.03,.17),(0,0,z),'white',.004) for z in (.86,.55)]+[T(box((.10,.034,.21),(0,0,0),'fire',0),(x,0,z),(0,28,0)) for z in (.86,.55) for x in (-.36,-.12,.12,.36)]+[box((.05,.05,1.0),(s*.44,0,.5),'steel',0) for s in (-1,1)]+[box((.06,.5,.05),(s*.44,0,.03),'steel',0) for s in (-1,1)]
+def gerobak():
+    P=[B(-.52,.52,-.36,.36,.42,1.0,'t_wood'),B(-.56,.56,-.40,.40,1.0,1.04,'cream'),B(-.52,.52,.33,.36,1.04,1.62,'glass'),B(-.52,.52,-.36,-.33,1.04,1.62,'glass'),B(-.62,.62,-.48,.48,1.86,1.91,'fire')]+[box((.035,.035,.84),(sx*.50,sy*.34,1.45),'t_wood',0) for sx in (-1,1) for sy in (-1,1)]
+    P+=[pic(-.60,.60,1.62,1.86,.485,'s_bakso',1),pic(-.60,.60,1.62,1.86,-.485,'s_bakso'),B(-.60,.60,-.48,.48,1.63,1.85,'cream'),pic(-.50,.50,.55,.92,-.365,'s_bakso'),cyl(.17,.26,(-.24,0,1.18),'steel',n=20,bevel=.02)]+[ball(.045,(-.24+.09*math.cos(k),.09*math.sin(k),1.31),'cream',u=8,v=6) for k in (0,1.6,3.1,4.6)]+[cyl(.035,.20,(.10+i*.12,.12,1.14),m,n=10) for i,m in enumerate(('fire','yellow','dred'))]+[torus(.25,.03,(s*.56,.02,.28),'rubber',(0,90,0),n=24,k=6) for s in (-1,1)]+[cyl(.23,.02,(s*.56,.02,.28),'steel',(0,90,0),n=12) for s in (-1,1)]
+    for f in P:
+        pass
+    return P
+def lubang():
+    bm=bmesh.new(); import random; rn=random.Random(5); n=22; rings=[]
+    for k,(q,z) in enumerate(((1.0,.012),(.86,.016),(.70,.006),(.0,.004))):
+        if q==0: rings.append([bm.verts.new((0,0,z))]); continue
+        rings.append([bm.verts.new((math.cos(2*math.pi*i/n)*.48*q*(1+.16*math.sin(i*2.1)+.07*math.sin(i*5)),math.sin(2*math.pi*i/n)*.42*q*(1+.16*math.sin(i*2.1)+.07*math.sin(i*5)),z)) for i in range(n)])
+    for a,b in zip(rings[:2],rings[1:3]):
+        for i in range(n): bm.faces.new((a[i],a[(i+1)%n],b[(i+1)%n],b[i]))
+    edge=boxuv(obj(bm.copy(),'t_worn',smooth=False)); bm.free(); hole=bmesh.new(); c=hole.verts.new((0,0,.013)); r=[hole.verts.new((math.cos(2*math.pi*i/n)*.35*(1+.16*math.sin(i*2.1)+.07*math.sin(i*5)),math.sin(2*math.pi*i/n)*.31*(1+.16*math.sin(i*2.1)+.07*math.sin(i*5)),.013)) for i in range(n)]
+    for i in range(n): hole.faces.new((c,r[i],r[(i+1)%n]))
+    return [edge,uvfix(obj(hole,'air'))]+[ball(.05,(.40*math.cos(a),.36*math.sin(a),.02),'t_conc',(1,1,.6),u=7,v=5) for a in (.4,1.9,2.6,4.1,5.3)]
+def polisitidur():
+    P=[]; n=12; w=3.7
+    for i in range(n):
+        bm=bmesh.new(); x0=-w/2+w/n*i; x1=x0+w/n; pr=[(-.24,0),(-.17,.05),(-.06,.085),(.06,.085),(.17,.05),(.24,0)]; A=[bm.verts.new((x0,y,z)) for y,z in pr]; C=[bm.verts.new((x1,y,z)) for y,z in pr]
+        for k in range(5): bm.faces.new((A[k],A[k+1],C[k+1],C[k]))
+        bm.faces.new(A); bm.faces.new(C); P.append(obj(bm,'yellow' if i%2 else 'rubber',ang=60))
+    return P
+MATS['air']=('#141210',.08,0,0)
+def kopi(): return [cyl(.075,.25,(0,0,0),'es',r2=.10,n=20),cyl(.104,.022,(0,0,.135),'white',n=20,bevel=.004),ball(.098,(0,0,.14),'glass',(1,1,.6),u=16,v=8),cyl(.008,.30,(.02,0,.25),'green',(0,10,0),n=8),cyl(.0935,.09,(0,0,.02),'cream',r2=.099,n=20)]
+def karcis(): return [box((.44,.012,.26),(0,0,0),'yellow',.004),pic(-.21,.21,-.12,.12,-.008,'s_karcis'),T(pic(-.21,.21,-.12,.12,0,'s_karcis'),(0,.008,0),(0,0,180))]
+def magnet(): return [torus(.13,.045,(0,0,.02),'fire',(90,0,0),n=30,k=10,arc=180)]+[cyl(.045,.12,(s*.13,0,-.04),'fire',n=14) for s in (-1,1)]+[cyl(.046,.07,(s*.13,0,-.125),'chrome',n=14) for s in (-1,1)]
+MATS['es']=('#6b3f22',.12,0,0)
+MATS.update({k:('#ffffff',.6,0,0) for k in ('s_bakso','s_karcis')})
+ST=dict(lubang=lubang,polisitidur=polisitidur,palang=palang,gerobak=gerobak,kopi=kopi,karcis=karcis,magnet=magnet,mart=mart,warung=warung,atm=atm,kafe=kafe,pasar=pasar,tembok=tembok,tiang=tiang,lampu=lampu,rambu=rambu,cone=cone,papan=papan,coin=coin,sampah=sampah,troli=troli,**{f'ruko{i}':(lambda i=i:ruko(i)) for i in range(5)})
 RG=dict(angkot=angkot,kucing=kucing)
 if __name__=='__main__':
     for n in sys.argv[1:] or [*ST,*RG]:

@@ -24,5 +24,5 @@ def side(base, stripe, back, big, small):
     poly=pts+neck+[(-x,y) for x,y in reversed(pts)]; q.polygon([(X(x)*S,Y(y)*S) for x,y in poly],fill=255)
     m=m.filter(ImageFilter.GaussianBlur(3)).resize((W,H),Image.LANCZOS); edge=m.filter(ImageFilter.MinFilter(9)); 
     im=Image.composite(im,Image.new('RGB',(W,H),stripe),edge.point(lambda v:255 if v>128 else 0)); im.putalpha(m); return im
-for name,a in {'parkir':('#f0610f','#d8f020','PARKIR','JUKIR'),'parkir2':('#cfe01a','#f0610f','PARKIR','JUKIR'),'satgas':('#1c4fb8','#d8f020','SATGAS','PETUGAS')}.items():
+for name,a in {'parkir':('#f0610f','#d8f020','PARKIR','JUKIR'),'parkir2':('#cfe01a','#f0610f','PARKIR','JUKIR'),'ojol':('#0c8f86','#f5a800','OJOL','OJOL'),'satgas':('#1c4fb8','#d8f020','SATGAS','PETUGAS')}.items():
     o=Image.new('RGBA',(W*2,H)); o.paste(side(a[0],a[1],False,a[2],a[3]),(0,0)); o.paste(side(a[0],a[1],True,a[2],a[3]),(W,0)); o.save(f'{sys.argv[1]}/vest-{name}.webp',quality=82)

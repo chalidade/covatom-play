@@ -1,6 +1,6 @@
 # Kabur Bang!
 
-One-finger 3D game: hold to ride away while the parking attendant is distracted, let go when he looks.
+One-thumb 3D game: hold to ride while the parking attendant is distracted, let go when he looks, swipe to change lane, and tap in time to act innocent. Every fourth lot he chases you, every fifth the patrol helps out.
 Web, Android and iOS come from the same code (Vite + three.js + Capacitor). Live at https://play.covatom.com/kabur-bang/
 
 ```bash
@@ -13,6 +13,8 @@ npm run build      # dist/
 | Where | What |
 |---|---|
 | `src/rules.ts` | Pure rules: lots, fares, the attendant's attention, titles, missions, challenge links |
+| `src/cards.ts` | The album of everyday annoyances |
+| `src/panels.ts` | Rider, bike and album sheets |
 | `src/game.ts` | The run, hazards, camera |
 | `src/street.ts` | The endless street, daylight, parked bikes, traffic |
 | `src/people.ts`, `src/bike.ts` | Avatars, look-at, riding pose |
@@ -21,6 +23,8 @@ npm run build      # dist/
 | `blender/` | Bikes, shops and props as Python |
 | `scripts/` | Asset pipeline, native setup |
 | `dev/` | Headless test page helpers (Playwright), icon and cover renderer |
+
+New rider: add the avatar to `scripts/build-avatars.mjs`, an entry to `RIDERS` in `src/rules.ts` (perks and what unlocks it) and a text to `BIO` in `src/i18n.ts`. `python3 dev/bot.py <rider> <bike>` shows how far bots with human reactions get.
 
 ## Selling a brand slot
 
