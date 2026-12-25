@@ -7,6 +7,6 @@ def f(pg):
     for i,c in enumerate(C):
         pg.evaluate('window.noact=%s'%('true' if i==2 else 'false')); print(pg.evaluate(f'auto(g=>{c})')); 
         if i==4: pg.evaluate("K.game.gap=1.4;K.step(8)")
-        pg.evaluate('K.step(1)'); pg.wait_for_timeout(180); pg.screenshot(path=f'/tmp/h{i}.png')
+        pg.evaluate('K.step(1)'); pg.wait_for_timeout(180); pg.wait_for_timeout(300 if i==2 else 0); pg.screenshot(path=f'/tmp/h{i}.png')
 run(f)
 o=Image.new('RGB',(4*395,850*2)); [o.paste(Image.open(f'/tmp/h{i}.png').convert('RGB'),(i%4*395,i//4*850)) for i in range(8)]; o.save('/tmp/h.png')
